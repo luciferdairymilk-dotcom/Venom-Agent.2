@@ -200,6 +200,7 @@ export function formatFounderAlertMessage({ title, detail, providerStatus }) {
 export async function dispatchTelegramNotification({
   chatId,
   text,
+  replyMarkup = null,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -220,14 +221,19 @@ export async function dispatchTelegramNotification({
   }
 
   try {
+    const payload = {
+      chat_id: String(chatId),
+      text,
+      disable_web_page_preview: true,
+    };
+    if (replyMarkup) {
+      payload.reply_markup = replyMarkup;
+    }
+
     const resp = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: String(chatId),
-        text,
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!resp.ok) {
@@ -248,6 +254,57 @@ export async function dispatchTelegramNotification({
       delivered: false,
       deliveryStatus: "FAILED",
       error: err instanceof Error ? err.message : "Telegram network dispatch error",
+    };
+  }
+}
+
+export async function answerTelegramCallbackQuery({
+  callbackQueryId,
+  text = "",
+  showAlert = false,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const token = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (!token) {
+    return {
+      answered: false,
+      deliveryStatus: "DISCONNECTED_HOLD",
+      error: "TELEGRAM_BOT_TOKEN not configured.",
+    };
+  }
+  if (!callbackQueryId) {
+    return {
+      answered: false,
+      deliveryStatus: "FAILED",
+      error: "Missing callback_query_id.",
+    };
+  }
+
+  try {
+    const resp = await fetchImpl(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        callback_query_id: String(callbackQueryId),
+        text: text ? String(text).slice(0, 190) : undefined,
+        show_alert: Boolean(showAlert),
+      }),
+    });
+
+    if (!resp.ok) {
+      return {
+        answered: false,
+        deliveryStatus: "FAILED",
+        error: `Telegram answerCallbackQuery returned HTTP ${resp.status}`,
+      };
+    }
+    return { answered: true, deliveryStatus: "SENT", error: null };
+  } catch (err) {
+    return {
+      answered: false,
+      deliveryStatus: "FAILED",
+      error: err instanceof Error ? err.message : "Telegram callback answer error",
     };
   }
 }

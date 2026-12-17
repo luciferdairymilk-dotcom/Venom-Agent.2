@@ -29,6 +29,13 @@ import {
 } from "./telegramAdapter.mjs";
 import { VenomTelegramBot } from "./telegramBot.mjs";
 
+function redactSecrets(text) {
+  if (!text) return null;
+  return String(text)
+    .replace(/([?&](?:apikey|api_key|token|key)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/(bot)\d+:[A-Za-z0-9_-]+/gi, "$1[REDACTED]");
+}
+
 export class AutonomousScannerWorker {
   constructor({
     env = process.env,
@@ -38,6 +45,7 @@ export class AutonomousScannerWorker {
     this.env = env;
     this.supabaseRequest = supabaseRequest;
     this.fetchImpl = fetchImpl;
+    this.startedAt = new Date().toISOString();
     this.timer = null;
     this.isScanning = false;
     this.seenDedupKeys = new Set();
@@ -51,6 +59,16 @@ export class AutonomousScannerWorker {
     this.scanJobHistory = [];
     this.lastOutageAlertAtMs = 0;
     this.explicitInstrumentsOverride = null;
+    this.timeframeFreshness = {
+      FOREX: { "1m": null, "5m": null, "15m": null },
+      OTC: { "1m": null, "5m": null, "15m": null },
+    };
+    this.lastErrors = {
+      discovery: null,
+      supabase: null,
+      worker: null,
+      telegram: null,
+    };
     this.discoveredMarkets = {
       discoveredAtUtc: null,
       forex: { assetClass: "FOREX", providerCode: "NOT_CONFIGURED", status: "NOT_CONFIGURED", instruments: [], discoveredCount: 0 },
@@ -104,8 +122,20 @@ export class AutonomousScannerWorker {
     const telegram = getTelegramAdapterStatus(this.env);
     return {
       ...this.state,
+      startedAt: this.startedAt,
+      supabaseConfigured: Boolean(this.supabaseRequest),
+      telegramPollingActive: Boolean(this.telegramBot?.pollingActive),
       providerStatus: provider,
       telegramStatus: telegram,
+      discoveredMarkets: this.discoveredMarkets,
+      timeframeFreshness: {
+        FOREX: { ...this.timeframeFreshness.FOREX },
+        OTC: { ...this.timeframeFreshness.OTC },
+      },
+      lastErrors: {
+        ...this.lastErrors,
+        telegram: this.telegramBot?.lastPollError || this.lastErrors.telegram,
+      },
       instrumentStatuses: Array.from(this.instrumentStatuses.values()),
       recentRuns: this.recentRuns.slice(0, 15),
       activeManualJobs: Array.from(this.activeManualJobs.values()),
@@ -113,6 +143,42 @@ export class AutonomousScannerWorker {
       recentSignalsCount: this.storedSignals.length,
       settledOutcomesCount: this.settledOutcomes.length,
     };
+  }
+
+  async getRecentPersistedSignals(limit = 15) {
+    if (this.storedSignals.length > 0) {
+      return this.storedSignals.slice(0, limit);
+    }
+    if (!this.supabaseRequest) {
+      return [];
+    }
+    try {
+      const rows = await this.supabaseRequest("signals", {
+        query: `select=signal_code,instrument,asset_class,market_type,timeframe,strategy_id,htf_m5_bias,htf_m15_bias,direction,tier,entry_reference,analysis_horizon,data_provider,market_data_timestamp,predicted_at,is_stale&order=predicted_at.desc&limit=${Math.max(1, Number(limit) || 15)}`,
+      });
+      this.lastErrors.supabase = null;
+      return (Array.isArray(rows) ? rows : []).map((r) => ({
+        signalCode: r.signal_code,
+        instrument: r.instrument,
+        marketType: r.market_type || r.asset_class || "FOREX",
+        timeframe: r.timeframe === "1m" ? "M1" : String(r.timeframe || "M1").toUpperCase(),
+        rawTimeframe: r.timeframe || "1m",
+        strategyId: r.strategy_id,
+        htfM5Bias: r.htf_m5_bias || "UNAVAILABLE",
+        htfM15Bias: r.htf_m15_bias || "UNAVAILABLE",
+        direction: r.direction,
+        strength: r.tier,
+        entryReference: r.entry_reference,
+        analysisHorizon: r.analysis_horizon,
+        dataProvider: r.data_provider,
+        marketDataTimestampUtc: r.market_data_timestamp,
+        analysisTimestampUtc: r.predicted_at,
+        isStale: Boolean(r.is_stale),
+      }));
+    } catch (err) {
+      this.lastErrors.supabase = redactSecrets(err instanceof Error ? err.message : "Failed to load signals.");
+      return [];
+    }
   }
 
   getPerformanceSummary() {
@@ -160,6 +226,15 @@ export class AutonomousScannerWorker {
     this.state.lastDiscoveryAt = discovery.discoveredAtUtc;
     this.state.otcEnabled = discovery.otc.discoveredCount > 0;
 
+    const discErrors = [];
+    if (discovery.forex.status === "PROVIDER_ERROR" && discovery.forex.reason) {
+      discErrors.push(`FOREX: ${redactSecrets(discovery.forex.reason)}`);
+    }
+    if (discovery.otc.status === "PROVIDER_ERROR" && discovery.otc.reason) {
+      discErrors.push(`OTC: ${redactSecrets(discovery.otc.reason)}`);
+    }
+    this.lastErrors.discovery = discErrors.length > 0 ? discErrors.join(" | ") : null;
+
     if (!this.explicitInstrumentsOverride) {
       this.state.activeInstruments = [
         ...discovery.forex.instruments,
@@ -197,8 +272,9 @@ export class AutonomousScannerWorker {
             body: rows,
           });
         }
-      } catch {
-        // Ignore transient DB write failures
+        this.lastErrors.supabase = null;
+      } catch (err) {
+        this.lastErrors.supabase = redactSecrets(err instanceof Error ? err.message : "Supabase discovery write error");
       }
     }
 
@@ -798,6 +874,28 @@ export class AutonomousScannerWorker {
               fetchImpl: this.fetchImpl,
             });
 
+    const recordTfFreshness = (tfKey, feedObj) => {
+      if (!feedObj || !["1m", "5m", "15m"].includes(tfKey)) return;
+      const bucket = assetClass === "OTC" ? this.timeframeFreshness.OTC : this.timeframeFreshness.FOREX;
+      const label = tfKey === "1m" ? "M1" : tfKey === "5m" ? "M5" : "M15";
+      bucket[tfKey] = {
+        timeframe: tfKey,
+        label,
+        assetClass,
+        status: feedObj.status,
+        ageSec: feedObj.ageSec ?? null,
+        lastCandleAt: feedObj.marketDataTimestampUtc || null,
+        checkedAt: new Date().toISOString(),
+        providerCode: feedObj.providerCode,
+        instrument,
+        reason: redactSecrets(feedObj.reason),
+      };
+    };
+
+    recordTfFreshness("5m", m5Feed);
+    recordTfFreshness("15m", m15Feed);
+    recordTfFreshness(tf, feed);
+
     const statusKey = `${instrument}:${assetClass}:${tf}`;
     if (feed.status !== "VALID") {
       const dbStatus = feed.status === "STALE" ? "STALE" : feed.status === "DATA_UNAVAILABLE" ? "DATA_UNAVAILABLE" : "PROVIDER_ERROR";
@@ -925,6 +1023,9 @@ export class AutonomousScannerWorker {
       startedAt: new Date().toISOString(),
       finishedAt: null,
       totalDiscovered: 0,
+      processedCount: 0,
+      progressPercent: 0,
+      currentInstrument: null,
       discoveredForexCount: 0,
       discoveredOtcCount: 0,
       analyzedCount: 0,
@@ -992,16 +1093,26 @@ export class AutonomousScannerWorker {
       }
 
       job.totalDiscovered = targets.length;
+      if (job.totalDiscovered === 0) {
+        job.progressPercent = 100;
+      }
 
       let freshCount = 0;
       let staleCount = 0;
       for (const target of targets) {
+        job.currentInstrument = `${target.instrument} (${target.assetClass})`;
         const res = await this.scanSingleInstrument({
           instrument: target.instrument,
           assetClass: target.assetClass,
           tf: "1m",
           allowDuplicateForReport: true,
         });
+
+        job.processedCount++;
+        job.progressPercent =
+          job.totalDiscovered > 0
+            ? Math.round((job.processedCount / job.totalDiscovered) * 100)
+            : 100;
 
         if (res.outcome === "ANALYZED") {
           job.analyzedCount++;
@@ -1027,11 +1138,16 @@ export class AutonomousScannerWorker {
         }
       }
 
+      job.currentInstrument = null;
+      job.progressPercent = 100;
       job.dataFreshnessSummary = `Fresh: ${freshCount} | Stale: ${staleCount} | Unavailable/Rejected: ${job.unavailableCount + job.rejectedCount}`;
       job.status = job.analyzedCount > 0 ? "COMPLETED" : "DEGRADED";
+      this.lastErrors.worker = null;
     } catch (err) {
       job.status = "FAILED";
-      job.errorSummary = err instanceof Error ? err.message : "Manual scan job failed";
+      job.currentInstrument = null;
+      job.errorSummary = redactSecrets(err instanceof Error ? err.message : "Manual scan job failed");
+      this.lastErrors.worker = job.errorSummary;
     } finally {
       job.finishedAt = new Date().toISOString();
       this.activeManualJobs.delete(job.scanCode);
@@ -1177,11 +1293,15 @@ export class AutonomousScannerWorker {
       }
       if (runSummary.failedDataRequests === 0 && provider.forex.configured && scanTargets.length > 0) {
         this.state.lastSuccessfulScanAt = new Date().toISOString();
+        this.lastErrors.worker = null;
+      } else if (runSummary.errorSummary) {
+        this.lastErrors.worker = redactSecrets(runSummary.errorSummary);
       }
     } catch (err) {
       runSummary.status = "FAILED";
-      runSummary.errorSummary = err instanceof Error ? err.message : "Worker scan failure";
+      runSummary.errorSummary = redactSecrets(err instanceof Error ? err.message : "Worker scan failure");
       this.state.status = "DEGRADED";
+      this.lastErrors.worker = runSummary.errorSummary;
       this.state.totals.failedDataRequests++;
       await this.notifyFounderOutageIfNeeded(provider, runSummary.errorSummary);
     } finally {
