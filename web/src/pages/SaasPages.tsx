@@ -1,0 +1,383 @@
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useVenom } from "../context/VenomContext";
+
+export const PricingPage: React.FC = () => {
+  const { plans, submitNayaPay } = useVenom();
+  const [selectedPlan, setSelectedPlan] = useState(plans[2]);
+  const [txRef, setTxRef] = useState("");
+  const [proofName, setProofName] = useState<string | null>(null);
+
+  return (
+    <div className="venom-container page-section">
+      <div>
+        <div className="eyebrow">SAAS PLANS & NAYAPAY CHECKOUT</div>
+        <h1 className="section-title">Pricing & Membership Tiers</h1>
+        <p className="lead">
+          All entitlements and expirations are enforced server-side. NayaPay transfers undergo
+          manual verification before activation credentials are issued.
+        </p>
+      </div>
+
+      <div className="grid-3">
+        {plans.map((p) => (
+          <div key={p.id} className={`card ${selectedPlan.id === p.id ? "card-accent" : ""}`} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}>
+            <div>
+              <div className="eyebrow">{p.durationDays === 0 ? "FREE TIER" : `${p.durationDays} DAYS`}</div>
+              <h3 style={{ margin: "8px 0 6px", fontFamily: "var(--font-display)" }}>{p.name}</h3>
+              <div className="mono" style={{ fontSize: "1.45rem", fontWeight: 700, color: "var(--venom-emerald)" }}>
+                {p.pricePkr === 0 ? "PKR 0" : `PKR ${p.pricePkr.toLocaleString()}`}
+              </div>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: 1.55 }}>{p.description}</p>
+            </div>
+            {p.pricePkr > 0 && (
+              <button type="button" className="btn btn-outline" onClick={() => setSelectedPlan(p)}>
+                {selectedPlan.id === p.id ? "Selected for NayaPay" : `Select ${p.name}`}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="card card-accent" style={{ maxWidth: "700px" }}>
+        <h2 style={{ marginTop: 0, fontFamily: "var(--font-display)" }}>
+          NayaPay Checkout — {selectedPlan.name} (PKR {selectedPlan.pricePkr.toLocaleString()})
+        </h2>
+        <div className="banner" style={{ marginBottom: "14px" }}>
+          <div style={{ fontSize: "0.9rem", lineHeight: 1.6 }}>
+            <strong>Receiving NayaPay Contact:</strong> <span className="mono">+92 316 1034858</span><br />
+            1. Transfer exact plan amount via NayaPay.<br />
+            2. Enter Transaction Reference &amp; attach receipt screenshot.<br />
+            3. Submission enters <strong>PENDING APPROVAL</strong> until verified by Admin. Screenshots are never auto-trusted.
+          </div>
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await submitNayaPay(selectedPlan, txRef, proofName);
+            setTxRef("");
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+        >
+          <input
+            className="field"
+            placeholder="NayaPay Transaction Reference ID"
+            value={txRef}
+            onChange={(e) => setTxRef(e.target.value)}
+            required
+          />
+          <input
+            type="file"
+            accept="image/*"
+            className="field"
+            onChange={(e) => setProofName(e.target.files?.[0]?.name || null)}
+          />
+          <button type="submit" className="btn btn-primary">Submit NayaPay Proof for Approval</button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const LoginPage: React.FC = () => {
+  const { signIn, toggleFounderPreview } = useVenom();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  return (
+    <div className="venom-container page-section" style={{ maxWidth: "480px" }}>
+      <div className="card card-accent">
+        <div className="eyebrow">SUPABASE AUTHENTICATION</div>
+        <h1 className="section-title">Sign In to VENOM AGENT</h1>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await signIn(email, password)) navigate("/dashboard");
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}
+        >
+          <input className="field" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input className="field" type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <button type="submit" className="btn btn-primary">Sign In</button>
+        </form>
+        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "14px", gap: "8px", flexWrap: "wrap" }}>
+          <Link to="/register" className="btn btn-outline" style={{ flex: 1 }}>Create Account</Link>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ flex: 1 }}
+            onClick={() => {
+              toggleFounderPreview();
+              navigate("/admin");
+            }}
+          >
+            Founder OWNER Preview
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const RegisterPage: React.FC = () => {
+  const { register } = useVenom();
+  const navigate = useNavigate();
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  return (
+    <div className="venom-container page-section" style={{ maxWidth: "480px" }}>
+      <div className="card card-accent">
+        <div className="eyebrow">NEW RESEARCH ACCOUNT</div>
+        <h1 className="section-title">Register</h1>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await register(email, fullName, password)) navigate("/dashboard");
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}
+        >
+          <input className="field" placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+          <input className="field" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input className="field" type="password" placeholder="Password (6+ chars)" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <button type="submit" className="btn btn-primary">Create Supabase Account</button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const DashboardPage: React.FC = () => {
+  const { profile, signOut, toggleFounderPreview } = useVenom();
+  return (
+    <div className="venom-container page-section">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+        <div>
+          <div className="eyebrow">CUSTOMER WORKSPACE</div>
+          <h1 className="section-title">{profile.fullName}</h1>
+          <div className="mono" style={{ color: "var(--text-secondary)", fontSize: "0.86rem" }}>{profile.email}</div>
+        </div>
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-outline" onClick={toggleFounderPreview}>
+            {profile.role === "OWNER" ? "Switch to Customer View" : "Switch to Founder OWNER"}
+          </button>
+          <button type="button" className="btn btn-danger" onClick={signOut}>Sign Out</button>
+        </div>
+      </div>
+
+      <div className="grid-3">
+        <div className="card">
+          <div className="eyebrow">Role</div>
+          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "6px" }}>{profile.role}</div>
+        </div>
+        <div className="card">
+          <div className="eyebrow">Active Plan</div>
+          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "6px" }}>{profile.activePlanCode}</div>
+        </div>
+        <div className="card">
+          <div className="eyebrow">Subscription Status</div>
+          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--venom-emerald)", marginTop: "6px" }}>
+            {profile.subscriptionStatus}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid-3">
+        <Link to="/pricing" className="card card-accent"><strong>Upgrade via NayaPay</strong><p style={{ color: "var(--text-secondary)" }}>Choose a plan and upload NayaPay proof.</p></Link>
+        <Link to="/subscription" className="card"><strong>Redeem Activation Key</strong><p style={{ color: "var(--text-secondary)" }}>Bind your one-time VNM credential.</p></Link>
+        <Link to="/telegram" className="card"><strong>Telegram Signal Bot</strong><p style={{ color: "var(--text-secondary)" }}>Link numeric ID with single-use token.</p></Link>
+      </div>
+    </div>
+  );
+};
+
+export const SubscriptionPage: React.FC = () => {
+  const { profile, redeemActivationKey } = useVenom();
+  const [keyInput, setKeyInput] = useState("");
+  return (
+    <div className="venom-container page-section" style={{ maxWidth: "620px" }}>
+      <div className="eyebrow">LICENSE & ENTITLEMENTS</div>
+      <h1 className="section-title">Subscription & Activation Keys</h1>
+      <div className="card card-accent">
+        <div style={{ marginBottom: "14px" }}>
+          <div>Current Plan: <strong className="mono">{profile.activePlanCode}</strong></div>
+          <div>Status: <strong className="mono">{profile.subscriptionStatus}</strong></div>
+          {profile.expiresAtIso && <div>Expires: <span className="mono">{profile.expiresAtIso}</span></div>}
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await redeemActivationKey(keyInput);
+            setKeyInput("");
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+        >
+          <input className="field mono" placeholder="VNM-XXXX-XXXX" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} required />
+          <button type="submit" className="btn btn-emerald">Activate Credential</button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const TelegramPage: React.FC = () => {
+  const { telegram, generateTelegramToken, verifyTelegramId, disconnectTelegram, updateTelegramPrefs } = useVenom();
+  const [numericId, setNumericId] = useState("");
+
+  return (
+    <div className="venom-container page-section" style={{ maxWidth: "660px" }}>
+      <div className="eyebrow">TELEGRAM BOT DELIVERY</div>
+      <h1 className="section-title">Telegram Connection</h1>
+      <div className="card card-accent" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+          Zero-password verification: generate a single-use token, send it to the official bot, and verify your numeric Telegram Account ID.
+        </div>
+        {telegram.isLinked ? (
+          <>
+            <span className="pill pill-emerald">LINKED ID: {telegram.telegramNumericId}</span>
+            <button type="button" className="btn btn-danger" onClick={disconnectTelegram}>Disconnect Telegram</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn btn-primary" onClick={generateTelegramToken}>
+              Generate Single-Use Link Token
+            </button>
+            {telegram.pendingToken && (
+              <div className="mono" style={{ color: "var(--venom-emerald)" }}>Token: {telegram.pendingToken}</div>
+            )}
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <input
+                className="field mono"
+                style={{ flex: 1 }}
+                placeholder="Numeric Telegram ID (e.g. 987654321)"
+                value={numericId}
+                onChange={(e) => setNumericId(e.target.value)}
+              />
+              <button type="button" className="btn btn-emerald" onClick={() => verifyTelegramId(numericId)}>
+                Verify &amp; Link
+              </button>
+            </div>
+          </>
+        )}
+        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "grid", gap: "8px" }}>
+          <label><input type="checkbox" checked={telegram.notifySignals} onChange={(e) => updateTelegramPrefs({ notifySignals: e.target.checked })} /> Signal Notifications</label>
+          <label><input type="checkbox" checked={telegram.notifyMarketAlerts} onChange={(e) => updateTelegramPrefs({ notifyMarketAlerts: e.target.checked })} /> Market Alerts</label>
+          <label><input type="checkbox" checked={telegram.notifyExpiryWarnings} onChange={(e) => updateTelegramPrefs({ notifyExpiryWarnings: e.target.checked })} /> Expiry Warnings</label>
+          <label><input type="checkbox" checked={telegram.notifyRenewalReminders} onChange={(e) => updateTelegramPrefs({ notifyRenewalReminders: e.target.checked })} /> Renewal Reminders</label>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const AdminDashboardPage: React.FC = () => {
+  const { profile, payments, keys, plans, campaigns, auditLogs, approvePayment, rejectPayment, revokeKey, updatePlanPricing } = useVenom();
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+
+  if (profile.role !== "OWNER") {
+    return (
+      <div className="venom-container page-section">
+        <div className="banner banner-warn">
+          <strong>ACCESS RESTRICTED:</strong> The Founder &amp; Admin Dashboard requires the protected <span className="mono">OWNER</span> role.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="venom-container page-section">
+      <div>
+        <div className="eyebrow">PROTECTED OWNER ROLE</div>
+        <h1 className="section-title">Founder &amp; Admin Console</h1>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>NayaPay Payment Verification Queue</h3>
+        {payments.length === 0 ? (
+          <p style={{ color: "var(--text-secondary)" }}>No NayaPay submissions pending review.</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            {payments.map((p) => (
+              <div key={p.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: "10px", padding: "14px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+                <div>
+                  <strong>{p.planName} • PKR {p.amountPkr}</strong>
+                  <div className="mono" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                    {p.userEmail} • Ref: {p.transactionReference} • Proof: {p.proofFileName || "None"} • {p.status}
+                  </div>
+                </div>
+                {p.status === "PENDING_APPROVAL" && (
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button type="button" className="btn btn-emerald" onClick={() => approvePayment(p.id)}>Approve &amp; Issue Key</button>
+                    <button type="button" className="btn btn-danger" onClick={() => rejectPayment(p.id, "Unverified")}>Reject</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid-2">
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Issued Activation Keys</h3>
+          {keys.length === 0 ? (
+            <p style={{ color: "var(--text-secondary)" }}>No keys issued yet.</p>
+          ) : (
+            keys.map((k) => (
+              <div key={k.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+                <div>
+                  <div className="mono">{k.rawKeyPreview || k.keyPrefix}</div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{k.planName} • {k.status}</div>
+                </div>
+                {k.status !== "REVOKED" && (
+                  <button type="button" className="btn btn-danger" style={{ minHeight: "36px" }} onClick={() => revokeKey(k.id)}>Revoke</button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Plans &amp; Ad Campaigns</h3>
+          {plans.map((pl) => (
+            <div key={pl.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", padding: "6px 0" }}>
+              <span>{pl.name}</span>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <input
+                  className="field mono"
+                  style={{ width: "110px", minHeight: "36px" }}
+                  value={priceDrafts[pl.id] ?? String(pl.pricePkr)}
+                  onChange={(e) => setPriceDrafts((d) => ({ ...d, [pl.id]: e.target.value }))}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ minHeight: "36px" }}
+                  onClick={() => updatePlanPricing(pl.id, Number(priceDrafts[pl.id] ?? pl.pricePkr), pl.durationDays)}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ))}
+          {campaigns.map((ad) => (
+            <div key={ad.id} style={{ marginTop: "12px", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+              Campaign: {ad.title} ({ad.clicks} clicks)
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Audit Logs</h3>
+        {auditLogs.map((log) => (
+          <div key={log.id} className="mono" style={{ fontSize: "0.8rem", padding: "6px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+            [{log.timestampIso}] {log.actorEmail} — {log.action} ({log.target})
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
