@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="venom_obsidian">#FF080A0F</color>
+    <color name="venom_charcoal">#FF10151F</color>
+    <color name="venom_electric_blue">#FF2979FF</color>
+    <color name="venom_emerald">#FF00E676</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

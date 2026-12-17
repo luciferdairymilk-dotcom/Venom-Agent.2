@@ -1,0 +1,6 @@
+{
+  "name": "Venom Agent",
+  "description": "Multi-Platform AI Trading Intelligence Agent by Candle Mind AI. Think Beyond The Market.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
