@@ -1,7 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useVenom } from "../context/VenomContext";
-import { isSupabaseConfigured } from "../lib/supabase";
+import { FOREX_WATCHLIST } from "../lib/quantEngine";
+import {
+  adminScannerCommand,
+  fetchAdminScannerStatus,
+  isBackendApiConfigured,
+  isSupabaseConfigured,
+} from "../lib/supabase";
+import type { ScannerTelemetrySnapshot, TimeframeCode } from "../types/venom";
 
 export const PricingPage: React.FC = () => {
   const { plans, submitNayaPay } = useVenom();
@@ -234,12 +241,29 @@ export const TelegramPage: React.FC = () => {
   const [numericId, setNumericId] = useState("");
 
   return (
-    <div className="venom-container page-section" style={{ maxWidth: "660px" }}>
-      <div className="eyebrow">TELEGRAM BOT DELIVERY</div>
-      <h1 className="section-title">Telegram Connection</h1>
+    <div className="venom-container page-section" style={{ maxWidth: "700px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "10px", flexWrap: "wrap" }}>
+        <div>
+          <div className="eyebrow">MODULAR TELEGRAM NOTIFICATION ADAPTER</div>
+          <h1 className="section-title">Telegram Connection</h1>
+        </div>
+        <span className="pill pill-amber">
+          BOT: {telegram.botStatus} • READY FOR FUTURE CONNECTION
+        </span>
+      </div>
+
+      <div className="banner">
+        <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+          <strong style={{ color: "var(--text-primary)" }}>Architecture Status:</strong>{" "}
+          A single official VENOM AGENT bot serves all entitled subscribers securely via
+          one-time expiring link codes. The bot token is kept strictly server-side and remains
+          disconnected until you attach it in backend environment secrets.
+        </div>
+      </div>
+
       <div className="card card-accent" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <div style={{ color: "var(--text-secondary)", fontSize: "0.88rem" }}>
-          Zero-password verification: generate a single-use token, send it to the official bot, and verify your numeric Telegram Account ID.
+          Zero-password verification: generate a single-use token, send it to the official bot once connected, and bind your numeric Telegram Account ID.
         </div>
         {telegram.isLinked ? (
           <>
@@ -268,10 +292,15 @@ export const TelegramPage: React.FC = () => {
             </div>
           </>
         )}
-        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "grid", gap: "8px", fontSize: "0.88rem" }}>
-          <label><input type="checkbox" checked={telegram.notifySignals} onChange={(e) => updateTelegramPrefs({ notifySignals: e.target.checked })} /> Signal Notifications</label>
-          <label><input type="checkbox" checked={telegram.notifyMarketAlerts} onChange={(e) => updateTelegramPrefs({ notifyMarketAlerts: e.target.checked })} /> Market Alerts</label>
-          <label><input type="checkbox" checked={telegram.notifyExpiryWarnings} onChange={(e) => updateTelegramPrefs({ notifyExpiryWarnings: e.target.checked })} /> Expiry Warnings</label>
+        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "grid", gap: "8px", fontSize: "0.86rem" }}>
+          <div className="eyebrow">Signal Strength Delivery Filters</div>
+          <label><input type="checkbox" checked={telegram.notifyExceptional} onChange={(e) => updateTelegramPrefs({ notifyExceptional: e.target.checked })} /> EXCEPTIONAL Signals</label>
+          <label><input type="checkbox" checked={telegram.notifyStrong} onChange={(e) => updateTelegramPrefs({ notifyStrong: e.target.checked })} /> STRONG Signals</label>
+          <label><input type="checkbox" checked={telegram.notifyNormal} onChange={(e) => updateTelegramPrefs({ notifyNormal: e.target.checked })} /> NORMAL Signals</label>
+          <label><input type="checkbox" checked={telegram.notifyWeak} onChange={(e) => updateTelegramPrefs({ notifyWeak: e.target.checked })} /> WEAK Observations (Watchlist)</label>
+          <div className="eyebrow" style={{ marginTop: "6px" }}>System &amp; Account Alerts</div>
+          <label><input type="checkbox" checked={telegram.notifyMarketAlerts} onChange={(e) => updateTelegramPrefs({ notifyMarketAlerts: e.target.checked })} /> Market &amp; Provider Health Alerts</label>
+          <label><input type="checkbox" checked={telegram.notifyExpiryWarnings} onChange={(e) => updateTelegramPrefs({ notifyExpiryWarnings: e.target.checked })} /> Subscription Expiry Warnings</label>
           <label><input type="checkbox" checked={telegram.notifyRenewalReminders} onChange={(e) => updateTelegramPrefs({ notifyRenewalReminders: e.target.checked })} /> Renewal Reminders</label>
         </div>
       </div>
@@ -280,8 +309,54 @@ export const TelegramPage: React.FC = () => {
 };
 
 export const AdminDashboardPage: React.FC = () => {
-  const { profile, payments, keys, plans, campaigns, auditLogs, approvePayment, rejectPayment, revokeKey, updatePlanPricing } = useVenom();
+  const { profile, accessToken, watchlist, payments, keys, plans, campaigns, auditLogs, approvePayment, rejectPayment, revokeKey, updatePlanPricing } = useVenom();
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [scanner, setScanner] = useState<ScannerTelemetrySnapshot | null>(null);
+  const [scannerError, setScannerError] = useState<string | null>(null);
+  const [scannerBusy, setScannerBusy] = useState(false);
+  const [selectedPairs, setSelectedPairs] = useState<string[]>(watchlist);
+  const [selectedTfs, setSelectedTfs] = useState<TimeframeCode[]>(["1m", "5m", "15m", "1h"]);
+
+  const refreshScanner = async () => {
+    if (!isBackendApiConfigured) {
+      setScannerError("Backend API URL (VITE_VENOM_API_BASE_URL) not configured on frontend; cloud worker telemetry unavailable until deployed.");
+      return;
+    }
+    try {
+      setScannerError(null);
+      const snap = await fetchAdminScannerStatus(accessToken);
+      setScanner(snap);
+      if (snap.activeInstruments?.length) setSelectedPairs(snap.activeInstruments);
+      if (snap.activeTimeframes?.length) setSelectedTfs(snap.activeTimeframes);
+    } catch (err) {
+      setScannerError(err instanceof Error ? err.message : "Failed to load backend scanner status.");
+    }
+  };
+
+  useEffect(() => {
+    if (profile.role === "OWNER" && isBackendApiConfigured) {
+      refreshScanner();
+    }
+  }, [profile.role, accessToken]);
+
+  const handleScannerAction = async (action: "pause" | "resume" | "scan-now" | "config") => {
+    setScannerBusy(true);
+    setScannerError(null);
+    try {
+      await adminScannerCommand(
+        action,
+        accessToken,
+        action === "config"
+          ? { activeInstruments: selectedPairs, activeTimeframes: selectedTfs }
+          : undefined,
+      );
+      await refreshScanner();
+    } catch (err) {
+      setScannerError(err instanceof Error ? err.message : `Scanner ${action} failed.`);
+    } finally {
+      setScannerBusy(false);
+    }
+  };
 
   if (profile.role !== "OWNER") {
     return (
@@ -298,6 +373,143 @@ export const AdminDashboardPage: React.FC = () => {
       <div>
         <div className="eyebrow">PROTECTED OWNER ROLE</div>
         <h1 className="section-title">Founder &amp; Admin Console</h1>
+      </div>
+
+      {/* Dedicated 24/7 Autonomous Scanner Control Panel */}
+      <div className="card card-accent" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+          <div>
+            <div className="eyebrow">24/7 CLOUD AUTONOMOUS SCANNER</div>
+            <h2 style={{ margin: "4px 0 0", fontFamily: "var(--font-display)", fontSize: "1.22rem" }}>
+              Background Worker &amp; Signal Pipeline Control
+            </h2>
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <span className={`pill ${scanner?.status === "RUNNING" ? "pill-emerald" : scanner?.status === "DEGRADED" ? "pill-amber" : "pill-neutral"}`}>
+              STATUS: {scanner ? scanner.status : "STOPPED / NOT CONNECTED"}
+            </span>
+            <span className="pill pill-amber">
+              TELEGRAM: {scanner?.telegramStatus.status || "DISCONNECTED"} (FUTURE READY)
+            </span>
+          </div>
+        </div>
+
+        {scannerError && (
+          <div className="banner banner-warn">
+            <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+              <strong style={{ color: "var(--amber)" }}>Backend Worker Connection:</strong> {scannerError}
+            </div>
+          </div>
+        )}
+
+        <div className="grid-4" style={{ gap: "10px" }}>
+          <div className="metric-box">
+            <div className="eyebrow">Worker Health / Heartbeat</div>
+            <div className="mono" style={{ fontSize: "0.8rem", marginTop: "4px" }}>
+              {scanner?.workerHeartbeatAt || "Worker Offline"}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">Last Successful Scan</div>
+            <div className="mono" style={{ fontSize: "0.8rem", marginTop: "4px" }}>
+              {scanner?.lastSuccessfulScanAt || "None Recorded"}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">Next Scheduled Scan</div>
+            <div className="mono" style={{ fontSize: "0.8rem", marginTop: "4px" }}>
+              {scanner?.nextScheduledScanAt || "Paused / Idle"}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">Market Data Provider</div>
+            <div className="mono" style={{ fontSize: "0.8rem", marginTop: "4px", color: scanner?.providerStatus.configured ? "var(--venom-emerald)" : "var(--amber)" }}>
+              {scanner?.providerStatus.providerCode || "NOT_CONFIGURED"} ({scanner?.providerStatus.status || "UNCONFIGURED"})
+            </div>
+          </div>
+        </div>
+
+        <div className="grid-4" style={{ gap: "10px" }}>
+          <div className="metric-box">
+            <div className="eyebrow">Opportunities / Strong</div>
+            <div className="mono" style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "4px" }}>
+              {scanner?.totals.opportunitiesDetected ?? 0} / {scanner?.totals.strongSignalsDetected ?? 0} Strong
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">Weak Observations</div>
+            <div className="mono" style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "4px", color: "var(--amber)" }}>
+              {scanner?.totals.weakObservationsDetected ?? 0}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">WAIT Decisions</div>
+            <div className="mono" style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "4px" }}>
+              {scanner?.totals.waitDecisions ?? 0}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="eyebrow">Failed Data / Dedup Blocked</div>
+            <div className="mono" style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "4px" }}>
+              {scanner?.totals.failedDataRequests ?? 0} Failed / {scanner?.totals.duplicatesPrevented ?? 0} Dedup
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="btn btn-emerald" disabled={scannerBusy} onClick={() => handleScannerAction("resume")}>
+            Resume Scanner
+          </button>
+          <button type="button" className="btn btn-danger" disabled={scannerBusy} onClick={() => handleScannerAction("pause")}>
+            Pause Scanner
+          </button>
+          <button type="button" className="btn btn-primary" disabled={scannerBusy} onClick={() => handleScannerAction("scan-now")}>
+            Trigger Backend Scan Cycle
+          </button>
+          <button type="button" className="btn btn-outline" disabled={scannerBusy} onClick={refreshScanner}>
+            Refresh Telemetry
+          </button>
+        </div>
+
+        {/* Active Pairs & Timeframes Configurator */}
+        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+            <span className="eyebrow">Active Instruments ({selectedPairs.length}) &amp; Timeframes ({selectedTfs.join(", ")})</span>
+            <button type="button" className="btn btn-outline" style={{ minHeight: "32px", fontSize: "0.74rem" }} disabled={scannerBusy} onClick={() => handleScannerAction("config")}>
+              Save Scanner Config
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+            {(["1m", "5m", "15m", "1h"] as TimeframeCode[]).map((tf) => {
+              const on = selectedTfs.includes(tf);
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => setSelectedTfs((prev) => on ? (prev.length > 1 ? prev.filter((x) => x !== tf) : prev) : [...prev, tf])}
+                  className={`pill ${on ? "pill-blue" : "pill-neutral"}`}
+                  style={{ cursor: "pointer" }}
+                >
+                  {tf}
+                </button>
+              );
+            })}
+            {FOREX_WATCHLIST.map((pair) => {
+              const on = selectedPairs.includes(pair);
+              return (
+                <button
+                  key={pair}
+                  type="button"
+                  onClick={() => setSelectedPairs((prev) => on ? (prev.length > 1 ? prev.filter((x) => x !== pair) : prev) : [...prev, pair])}
+                  className={`pill ${on ? "pill-emerald" : "pill-neutral"}`}
+                  style={{ cursor: "pointer" }}
+                >
+                  {pair}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="card">

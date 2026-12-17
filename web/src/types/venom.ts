@@ -3,7 +3,7 @@ export type SubscriptionStatus = "FREE" | "PENDING_APPROVAL" | "ACTIVE" | "EXPIR
 export type InstrumentCategory = "FOREX" | "SYNTHETIC" | "OTC";
 export type TimeframeCode = "1m" | "5m" | "15m" | "1h";
 export type SignalDirection = "UP" | "DOWN" | "WAIT";
-export type SignalStrength = "NORMAL" | "STRONG" | "EXCEPTIONAL";
+export type SignalStrength = "EXCEPTIONAL" | "STRONG" | "NORMAL" | "WEAK" | "WAIT";
 
 export type IntegrationStatus =
   | "OFFICIAL API VERIFIED"
@@ -70,9 +70,14 @@ export interface ActivationKeyRecord {
 
 export interface TelegramConnection {
   isLinked: boolean;
+  botStatus: "DISCONNECTED" | "CONNECTED";
   telegramNumericId: string | null;
   pendingToken: string | null;
   notifySignals: boolean;
+  notifyExceptional: boolean;
+  notifyStrong: boolean;
+  notifyNormal: boolean;
+  notifyWeak: boolean;
   notifyMarketAlerts: boolean;
   notifyExpiryWarnings: boolean;
   notifyRenewalReminders: boolean;
@@ -143,12 +148,49 @@ export interface SignalHistoryRecord {
   evaluationStatus: "DEMO SAMPLE" | "PENDING SETTLEMENT" | "UNVERIFIED FEED";
 }
 
+export interface ScannerTelemetrySnapshot {
+  workerInstanceId: string;
+  status: "RUNNING" | "STOPPED" | "DEGRADED";
+  pausedByFounder: boolean;
+  scanIntervalSeconds: number;
+  activeInstruments: string[];
+  activeTimeframes: TimeframeCode[];
+  lastSuccessfulScanAt: string | null;
+  nextScheduledScanAt: string | null;
+  workerHeartbeatAt: string | null;
+  providerStatus: {
+    providerCode: string;
+    status: string;
+    configured: boolean;
+  };
+  telegramStatus: {
+    connected: boolean;
+    status: "DISCONNECTED" | "CONNECTED";
+    readyForFutureConnection: boolean;
+    message: string;
+  };
+  totals: {
+    scansCompleted: number;
+    opportunitiesDetected: number;
+    strongSignalsDetected: number;
+    weakObservationsDetected: number;
+    waitDecisions: number;
+    failedDataRequests: number;
+    duplicatesPrevented: number;
+    dataUnavailableCount: number;
+  };
+}
+
 export interface PerformanceReport {
   id: string;
   track: "Historical Backtest" | "Forward Paper Trading" | "Independently Verified Live";
   reportingPeriod: string;
   sampleSize: number;
   totalSignals: number;
+  strongCount: number;
+  weakCount: number;
+  winsCount: number;
+  lossesCount: number;
   winRatePercent: number | null;
   payoutAdjustedExpectancy: number | null;
   maxDrawdownPercent: number | null;
@@ -164,7 +206,11 @@ export interface BacktestResult {
   timeframe: TimeframeCode;
   barsEvaluated: number;
   totalSignals: number;
+  strongSignals: number;
+  weakObservations: number;
   waitDecisions: number;
+  wins: number;
+  losses: number;
   winRatePercent: number;
   payoutAdjustedExpectancy: number;
   maxDrawdownPercent: number;

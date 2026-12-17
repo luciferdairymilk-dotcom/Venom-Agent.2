@@ -83,7 +83,7 @@ export const MarketScannerPage: React.FC = () => {
           </div>
 
           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            {(["ALL", "NORMAL", "STRONG", "EXCEPTIONAL"] as const).map((s) => (
+            {(["ALL", "EXCEPTIONAL", "STRONG", "NORMAL", "WEAK", "WAIT"] as const).map((s) => (
               <button
                 key={s}
                 type="button"

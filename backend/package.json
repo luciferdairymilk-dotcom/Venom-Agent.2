@@ -1,0 +1,15 @@
+{
+  "name": "venom-agent-backend",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "VENOM AGENT 24/7 Autonomous Market Scanner, Gemini Evidence Proxy, and Modular Future Telegram Adapter",
+  "scripts": {
+    "start": "node server.mjs",
+    "worker": "node scanner/worker.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

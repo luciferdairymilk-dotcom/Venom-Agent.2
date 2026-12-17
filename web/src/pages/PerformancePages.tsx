@@ -1,74 +1,161 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Play, ShieldCheck } from "lucide-react";
 import { useVenom } from "../context/VenomContext";
-import { FOREX_WATCHLIST, runWalkForwardBacktest } from "../lib/quantEngine";
+import {
+  buildPerformanceBreakdown,
+  FOREX_WATCHLIST,
+  runWalkForwardBacktest,
+} from "../lib/quantEngine";
 import type { BacktestResult, TimeframeCode } from "../types/venom";
 
 export const PerformanceCenterPage: React.FC = () => {
   const { reports } = useVenom();
+  const breakdown = useMemo(() => buildPerformanceBreakdown(), []);
+
   return (
     <div className="venom-container page-section">
       <div>
-        <div className="eyebrow">TRANSPARENT PROOF</div>
+        <div className="eyebrow">TRANSPARENT PROOF &amp; ATTRIBUTION</div>
         <h1 className="section-title">Performance Center</h1>
         <p className="lead">
           Historical backtests, forward paper trading, and independently verified live results are
-          strictly separated. Zero fabricated customer reviews or synthetic accuracy claims.
+          strictly separated. Confidence scores are never presented as proven win probabilities.
         </p>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+
+      {/* Separated Reporting Tracks */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         {reports.map((rep) => (
           <div key={rep.id} className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
               <span className="pill pill-blue">{rep.track}</span>
-              <span className="mono" style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+              <span className="mono" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                 {rep.modelVersion}
               </span>
             </div>
-            <h3 style={{ margin: "12px 0 10px", fontFamily: "var(--font-display)" }}>{rep.reportingPeriod}</h3>
+            <h3 style={{ margin: "10px 0 10px", fontFamily: "var(--font-display)" }}>{rep.reportingPeriod}</h3>
             {rep.sampleSize === 0 ? (
               <div className="banner banner-warn">
                 <div>
                   <strong style={{ color: "var(--amber)" }}>Insufficient Sample Size (0 Verified Trades)</strong>
-                  <div style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginTop: "4px" }}>
-                    VENOM AGENT displays an honest empty state until authorized live or paper trades
-                    complete settlement.
+                  <div style={{ color: "var(--text-secondary)", fontSize: "0.86rem", marginTop: "4px" }}>
+                    VENOM AGENT displays an honest empty state until authorized backend feeds and
+                    cloud settlement workers record verified outcomes.
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="grid-4">
-                <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-                  <div className="eyebrow">Sample Size</div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700 }}>{rep.sampleSize}</div>
-                </div>
-                <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-                  <div className="eyebrow">Win Rate</div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--venom-emerald)" }}>
-                    {rep.winRatePercent}%
+              <div className="grid-4" style={{ gap: "10px" }}>
+                <div className="metric-box">
+                  <div className="eyebrow">Total / W-L</div>
+                  <div className="mono" style={{ fontSize: "1.08rem", fontWeight: 700, marginTop: "3px" }}>
+                    {rep.totalSignals} ({rep.winsCount}W / {rep.lossesCount}L)
                   </div>
                 </div>
-                <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-                  <div className="eyebrow">Payout Expectancy</div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700 }}>
-                    {rep.payoutAdjustedExpectancy}R
+                <div className="metric-box">
+                  <div className="eyebrow">Strong vs Weak</div>
+                  <div className="mono" style={{ fontSize: "1.08rem", fontWeight: 700, marginTop: "3px" }}>
+                    {rep.strongCount} Strong / {rep.weakCount} Weak
                   </div>
                 </div>
-                <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-                  <div className="eyebrow">Max Drawdown</div>
-                  <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700 }}>
+                <div className="metric-box">
+                  <div className="eyebrow">Win Rate &amp; Expectancy</div>
+                  <div className="mono" style={{ fontSize: "1.08rem", fontWeight: 700, color: "var(--venom-emerald)", marginTop: "3px" }}>
+                    {rep.winRatePercent}% • {rep.payoutAdjustedExpectancy}R
+                  </div>
+                </div>
+                <div className="metric-box">
+                  <div className="eyebrow">Max Drawdown / Streak</div>
+                  <div className="mono" style={{ fontSize: "1.08rem", fontWeight: 700, marginTop: "3px" }}>
                     {rep.maxDrawdownPercent}% (Streak {rep.maxLosingStreak})
                   </div>
                 </div>
               </div>
             )}
-            <div style={{ marginTop: "14px", color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: 1.6 }}>
+            <div style={{ marginTop: "12px", color: "var(--text-secondary)", fontSize: "0.84rem", lineHeight: 1.55 }}>
               <div><strong>Data Source:</strong> {rep.dataSource}</div>
               <div><strong>Methodology:</strong> {rep.methodology}</div>
               <div><strong>Outcome Rules:</strong> {rep.outcomeRules}</div>
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Multi-Dimensional Attribution (Historical Sample) */}
+      <div className="grid-2">
+        <div className="card">
+          <div className="eyebrow">BY INSTRUMENT (CAUSAL SAMPLE)</div>
+          <h3 style={{ margin: "6px 0 10px", fontFamily: "var(--font-display)" }}>Instrument Attribution</h3>
+          <div className="table-wrap">
+            <table className="venom-table">
+              <thead>
+                <tr>
+                  <th>Pair</th>
+                  <th>Signals</th>
+                  <th>Strong / Weak</th>
+                  <th>Win Rate</th>
+                  <th>Expectancy</th>
+                </tr>
+              </thead>
+              <tbody>
+                {breakdown.byInstrument.map((r) => (
+                  <tr key={r.instrument}>
+                    <td className="mono" style={{ fontWeight: 700 }}>{r.instrument}</td>
+                    <td className="mono">{r.totalSignals}</td>
+                    <td className="mono">{r.strongSignals} / {r.weakObservations}</td>
+                    <td className="mono" style={{ color: "var(--venom-emerald)" }}>{r.winRatePercent}%</td>
+                    <td className="mono">{r.payoutAdjustedExpectancy}R</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="eyebrow">BY TIMEFRAME (EUR/USD SAMPLE)</div>
+          <h3 style={{ margin: "6px 0 10px", fontFamily: "var(--font-display)" }}>Timeframe Attribution</h3>
+          <div className="table-wrap">
+            <table className="venom-table">
+              <thead>
+                <tr>
+                  <th>Timeframe</th>
+                  <th>Signals</th>
+                  <th>WAIT</th>
+                  <th>Win Rate</th>
+                  <th>Max DD</th>
+                </tr>
+              </thead>
+              <tbody>
+                {breakdown.byTimeframe.map((r) => (
+                  <tr key={r.timeframe}>
+                    <td className="mono" style={{ fontWeight: 700 }}>{r.timeframe}</td>
+                    <td className="mono">{r.totalSignals}</td>
+                    <td className="mono">{r.waitDecisions}</td>
+                    <td className="mono" style={{ color: "var(--venom-emerald)" }}>{r.winRatePercent}%</td>
+                    <td className="mono">{r.maxDrawdownPercent}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="eyebrow">BY MARKET CONDITION (SAMPLE)</div>
+        <h3 style={{ margin: "6px 0 10px", fontFamily: "var(--font-display)" }}>Regime Condition Breakdown</h3>
+        <div className="grid-3">
+          {breakdown.byCondition.map((c) => (
+            <div key={c.condition} className="metric-box">
+              <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{c.condition}</div>
+              <div className="mono" style={{ color: "var(--electric-blue-light)", fontSize: "0.95rem", marginTop: "4px" }}>
+                {c.sampleSignals} signals • {c.winRatePercent}%
+              </div>
+              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: "4px" }}>{c.note}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -119,24 +206,32 @@ export const BacktestingLabPage: React.FC = () => {
           <span className="pill pill-emerald"><ShieldCheck size={14} /> {result.lookaheadBiasCheck}</span>
         </div>
         <div className="grid-4">
-          <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-            <div className="eyebrow">Total Signals</div>
-            <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700 }}>{result.totalSignals}</div>
+          <div className="metric-box">
+            <div className="eyebrow">Actionable (W/L)</div>
+            <div className="mono" style={{ fontSize: "1.12rem", fontWeight: 700, marginTop: "3px" }}>
+              {result.totalSignals} ({result.wins}W/{result.losses}L)
+            </div>
           </div>
-          <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
-            <div className="eyebrow">WAIT Filtered</div>
-            <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--amber)" }}>{result.waitDecisions}</div>
+          <div className="metric-box">
+            <div className="eyebrow">Strong / Weak / WAIT</div>
+            <div className="mono" style={{ fontSize: "1.05rem", fontWeight: 700, color: "var(--amber)", marginTop: "3px" }}>
+              {result.strongSignals}S / {result.weakObservations}W / {result.waitDecisions}
+            </div>
           </div>
-          <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
+          <div className="metric-box">
             <div className="eyebrow">Win Rate</div>
-            <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--venom-emerald)" }}>{result.winRatePercent}%</div>
+            <div className="mono" style={{ fontSize: "1.12rem", fontWeight: 700, color: "var(--venom-emerald)", marginTop: "3px" }}>
+              {result.winRatePercent}%
+            </div>
           </div>
-          <div style={{ background: "var(--bg-obsidian)", padding: "12px", borderRadius: "10px" }}>
+          <div className="metric-box">
             <div className="eyebrow">Payout Expectancy</div>
-            <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700 }}>{result.payoutAdjustedExpectancy}R</div>
+            <div className="mono" style={{ fontSize: "1.12rem", fontWeight: 700, marginTop: "3px" }}>
+              {result.payoutAdjustedExpectancy}R
+            </div>
           </div>
         </div>
-        <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", marginTop: "14px", marginBottom: 0 }}>
+        <p style={{ color: "var(--text-secondary)", fontSize: "0.84rem", marginTop: "14px", marginBottom: 0 }}>
           Max Drawdown: {result.maxDrawdownPercent}% • Max Losing Streak: {result.maxLosingStreak} • Source: {result.dataSource}
         </p>
       </div>

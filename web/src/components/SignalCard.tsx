@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Clock, PauseCircle } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Clock, Eye, PauseCircle } from "lucide-react";
 import { formatInstrumentPrice } from "../lib/quantEngine";
 import type { MarketAnalysisSnapshot, SignalDirection, SignalStrength } from "../types/venom";
 
@@ -12,7 +12,8 @@ export function directionBadgeClass(dir: SignalDirection): string {
 export function strengthBadgeClass(strength: SignalStrength): string {
   if (strength === "EXCEPTIONAL") return "pill pill-emerald";
   if (strength === "STRONG") return "pill pill-blue";
-  return "pill pill-neutral";
+  if (strength === "NORMAL") return "pill pill-neutral";
+  return "pill pill-amber";
 }
 
 interface Props {
@@ -29,7 +30,7 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
       className={`card ${snapshot.direction !== "WAIT" ? "card-accent" : ""}`}
       style={{ display: "flex", flexDirection: "column", gap: "12px", padding: compact ? "14px" : "18px" }}
     >
-      {/* Top Row: Pair, Market Type, Direction, Strength */}
+      {/* Top Row: Unique Signal ID, Pair, Market Type, Direction, 5-Tier Strength */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", flexWrap: "wrap" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -52,8 +53,11 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
             <span className="pill pill-neutral">{snapshot.category}</span>
             <span className="pill pill-blue">{snapshot.timeframe}</span>
           </div>
-          <div className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "flex", alignItems: "center", gap: "5px" }}>
-            <Clock size={12} /> {formattedTs}
+          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "4px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+              <Clock size={11} /> {formattedTs}
+            </span>
+            <span>• ID: {snapshot.id}</span>
           </div>
         </div>
 
@@ -61,21 +65,25 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
           <span className={directionBadgeClass(snapshot.direction)}>
             {snapshot.direction === "UP" && <ArrowUpRight size={13} />}
             {snapshot.direction === "DOWN" && <ArrowDownRight size={13} />}
-            {snapshot.direction === "WAIT" && <PauseCircle size={13} />}
+            {snapshot.direction === "WAIT" && (snapshot.strength === "WEAK" ? <Eye size={13} /> : <PauseCircle size={13} />)}
             {snapshot.direction}
           </span>
-          <span className={strengthBadgeClass(snapshot.strength)}>{snapshot.strength}</span>
+          <span className={strengthBadgeClass(snapshot.strength)}>
+            {snapshot.strength === "WEAK" ? "WEAK (WATCHLIST)" : snapshot.strength}
+          </span>
         </div>
       </div>
 
-      {/* Key Coordinates: Entry Reference, Horizon, Confluence Score */}
+      {/* Key Coordinates: Entry Reference, Horizon, Confluence */}
       <div className="grid-3" style={{ gap: "8px" }}>
         <div className="metric-box">
           <div className="eyebrow" style={{ fontSize: "0.62rem" }}>Entry Reference</div>
           <div className="mono" style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "3px" }}>
             {snapshot.entryReference !== null
               ? formatInstrumentPrice(snapshot.instrument, snapshot.entryReference)
-              : "No Entry (WAIT)"}
+              : snapshot.strength === "WEAK"
+                ? "Watchlist Only"
+                : "No Entry (WAIT)"}
           </div>
         </div>
         <div className="metric-box">
@@ -85,9 +93,9 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
           </div>
         </div>
         <div className="metric-box">
-          <div className="eyebrow" style={{ fontSize: "0.62rem" }}>Confluence</div>
-          <div className="mono" style={{ fontSize: "0.86rem", fontWeight: 700, marginTop: "3px", color: "var(--electric-blue-light)" }}>
-            {snapshot.structureScore}/100
+          <div className="eyebrow" style={{ fontSize: "0.62rem" }}>Model &amp; Confluence</div>
+          <div className="mono" style={{ fontSize: "0.82rem", fontWeight: 700, marginTop: "3px", color: "var(--electric-blue-light)" }}>
+            {snapshot.structureScore}/100 • {snapshot.modelVersion}
           </div>
         </div>
       </div>
@@ -103,7 +111,7 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
           {snapshot.candlestickPatterns.slice(0, 2).map((p) => (
             <span key={p} className="pill pill-blue">{p}</span>
           ))}
-          {snapshot.marketStructureTags.slice(0, 2).map((t) => (
+          {snapshot.marketStructureTags.slice(0, 3).map((t) => (
             <span key={t} className="pill pill-neutral">{t}</span>
           ))}
         </div>
@@ -128,7 +136,7 @@ export const SignalCard: React.FC<Props> = ({ snapshot, compact = false, onSelec
         <span>{snapshot.riskWarning}</span>
       </div>
 
-      {/* Data Source & Freshness Status */}
+      {/* Data Provider & Freshness Status */}
       <div
         style={{
           display: "flex",
