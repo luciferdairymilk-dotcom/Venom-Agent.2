@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useVenom } from "../context/VenomContext";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 export const PricingPage: React.FC = () => {
   const { plans, submitNayaPay } = useVenom();
@@ -11,11 +12,11 @@ export const PricingPage: React.FC = () => {
   return (
     <div className="venom-container page-section">
       <div>
-        <div className="eyebrow">SAAS PLANS & NAYAPAY CHECKOUT</div>
-        <h1 className="section-title">Pricing & Membership Tiers</h1>
+        <div className="eyebrow">MEMBERSHIP &amp; NAYAPAY CHECKOUT</div>
+        <h1 className="section-title">Pricing &amp; Institutional Tiers</h1>
         <p className="lead">
-          All entitlements and expirations are enforced server-side. NayaPay transfers undergo
-          manual verification before activation credentials are issued.
+          Subscription entitlements and expirations are enforced via Supabase Row-Level Security.
+          NayaPay transfers undergo manual verification before activation credentials are issued.
         </p>
       </div>
 
@@ -25,10 +26,10 @@ export const PricingPage: React.FC = () => {
             <div>
               <div className="eyebrow">{p.durationDays === 0 ? "FREE TIER" : `${p.durationDays} DAYS`}</div>
               <h3 style={{ margin: "8px 0 6px", fontFamily: "var(--font-display)" }}>{p.name}</h3>
-              <div className="mono" style={{ fontSize: "1.45rem", fontWeight: 700, color: "var(--venom-emerald)" }}>
+              <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--venom-emerald)" }}>
                 {p.pricePkr === 0 ? "PKR 0" : `PKR ${p.pricePkr.toLocaleString()}`}
               </div>
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", lineHeight: 1.55 }}>{p.description}</p>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: 1.55 }}>{p.description}</p>
             </div>
             {p.pricePkr > 0 && (
               <button type="button" className="btn btn-outline" onClick={() => setSelectedPlan(p)}>
@@ -40,11 +41,11 @@ export const PricingPage: React.FC = () => {
       </div>
 
       <div className="card card-accent" style={{ maxWidth: "700px" }}>
-        <h2 style={{ marginTop: 0, fontFamily: "var(--font-display)" }}>
+        <h2 style={{ marginTop: 0, fontFamily: "var(--font-display)", fontSize: "1.25rem" }}>
           NayaPay Checkout — {selectedPlan.name} (PKR {selectedPlan.pricePkr.toLocaleString()})
         </h2>
         <div className="banner" style={{ marginBottom: "14px" }}>
-          <div style={{ fontSize: "0.9rem", lineHeight: 1.6 }}>
+          <div style={{ fontSize: "0.86rem", lineHeight: 1.6 }}>
             <strong>Receiving NayaPay Contact:</strong> <span className="mono">+92 316 1034858</span><br />
             1. Transfer exact plan amount via NayaPay.<br />
             2. Enter Transaction Reference &amp; attach receipt screenshot.<br />
@@ -88,7 +89,12 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="venom-container page-section" style={{ maxWidth: "480px" }}>
       <div className="card card-accent">
-        <div className="eyebrow">SUPABASE AUTHENTICATION</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+          <div className="eyebrow">ACCOUNT AUTHENTICATION</div>
+          <span className={`pill ${isSupabaseConfigured ? "pill-emerald" : "pill-amber"}`}>
+            {isSupabaseConfigured ? "SUPABASE CONNECTED" : "LOCAL SESSION"}
+          </span>
+        </div>
         <h1 className="section-title">Sign In to VENOM AGENT</h1>
         <form
           onSubmit={async (e) => {
@@ -112,7 +118,7 @@ export const LoginPage: React.FC = () => {
               navigate("/admin");
             }}
           >
-            Founder OWNER Preview
+            Founder Access
           </button>
         </div>
       </div>
@@ -142,7 +148,7 @@ export const RegisterPage: React.FC = () => {
           <input className="field" placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
           <input className="field" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <input className="field" type="password" placeholder="Password (6+ chars)" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button type="submit" className="btn btn-primary">Create Supabase Account</button>
+          <button type="submit" className="btn btn-primary">Create Account</button>
         </form>
       </div>
     </div>
@@ -170,24 +176,25 @@ export const DashboardPage: React.FC = () => {
       <div className="grid-3">
         <div className="card">
           <div className="eyebrow">Role</div>
-          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "6px" }}>{profile.role}</div>
+          <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "6px" }}>{profile.role}</div>
         </div>
         <div className="card">
           <div className="eyebrow">Active Plan</div>
-          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "6px" }}>{profile.activePlanCode}</div>
+          <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, marginTop: "6px" }}>{profile.activePlanCode}</div>
         </div>
         <div className="card">
           <div className="eyebrow">Subscription Status</div>
-          <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--venom-emerald)", marginTop: "6px" }}>
+          <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--venom-emerald)", marginTop: "6px" }}>
             {profile.subscriptionStatus}
           </div>
         </div>
       </div>
 
-      <div className="grid-3">
-        <Link to="/pricing" className="card card-accent"><strong>Upgrade via NayaPay</strong><p style={{ color: "var(--text-secondary)" }}>Choose a plan and upload NayaPay proof.</p></Link>
-        <Link to="/subscription" className="card"><strong>Redeem Activation Key</strong><p style={{ color: "var(--text-secondary)" }}>Bind your one-time VNM credential.</p></Link>
-        <Link to="/telegram" className="card"><strong>Telegram Signal Bot</strong><p style={{ color: "var(--text-secondary)" }}>Link numeric ID with single-use token.</p></Link>
+      <div className="grid-4">
+        <Link to="/live" className="card card-accent"><strong>Live Intelligence</strong><p style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Open full terminal &amp; AI reasoning.</p></Link>
+        <Link to="/pricing" className="card"><strong>Upgrade via NayaPay</strong><p style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Choose a plan and upload NayaPay proof.</p></Link>
+        <Link to="/subscription" className="card"><strong>Redeem Activation Key</strong><p style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Bind your one-time VNM credential.</p></Link>
+        <Link to="/telegram" className="card"><strong>Telegram Signal Bot</strong><p style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>Link numeric ID with single-use token.</p></Link>
       </div>
     </div>
   );
@@ -198,8 +205,8 @@ export const SubscriptionPage: React.FC = () => {
   const [keyInput, setKeyInput] = useState("");
   return (
     <div className="venom-container page-section" style={{ maxWidth: "620px" }}>
-      <div className="eyebrow">LICENSE & ENTITLEMENTS</div>
-      <h1 className="section-title">Subscription & Activation Keys</h1>
+      <div className="eyebrow">LICENSE &amp; ENTITLEMENTS</div>
+      <h1 className="section-title">Subscription &amp; Activation Keys</h1>
       <div className="card card-accent">
         <div style={{ marginBottom: "14px" }}>
           <div>Current Plan: <strong className="mono">{profile.activePlanCode}</strong></div>
@@ -231,7 +238,7 @@ export const TelegramPage: React.FC = () => {
       <div className="eyebrow">TELEGRAM BOT DELIVERY</div>
       <h1 className="section-title">Telegram Connection</h1>
       <div className="card card-accent" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-        <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+        <div style={{ color: "var(--text-secondary)", fontSize: "0.88rem" }}>
           Zero-password verification: generate a single-use token, send it to the official bot, and verify your numeric Telegram Account ID.
         </div>
         {telegram.isLinked ? (
@@ -261,7 +268,7 @@ export const TelegramPage: React.FC = () => {
             </div>
           </>
         )}
-        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "grid", gap: "8px" }}>
+        <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "grid", gap: "8px", fontSize: "0.88rem" }}>
           <label><input type="checkbox" checked={telegram.notifySignals} onChange={(e) => updateTelegramPrefs({ notifySignals: e.target.checked })} /> Signal Notifications</label>
           <label><input type="checkbox" checked={telegram.notifyMarketAlerts} onChange={(e) => updateTelegramPrefs({ notifyMarketAlerts: e.target.checked })} /> Market Alerts</label>
           <label><input type="checkbox" checked={telegram.notifyExpiryWarnings} onChange={(e) => updateTelegramPrefs({ notifyExpiryWarnings: e.target.checked })} /> Expiry Warnings</label>
@@ -332,7 +339,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{k.planName} • {k.status}</div>
                 </div>
                 {k.status !== "REVOKED" && (
-                  <button type="button" className="btn btn-danger" style={{ minHeight: "36px" }} onClick={() => revokeKey(k.id)}>Revoke</button>
+                  <button type="button" className="btn btn-danger" style={{ minHeight: "34px" }} onClick={() => revokeKey(k.id)}>Revoke</button>
                 )}
               </div>
             ))
@@ -343,18 +350,18 @@ export const AdminDashboardPage: React.FC = () => {
           <h3 style={{ marginTop: 0 }}>Plans &amp; Ad Campaigns</h3>
           {plans.map((pl) => (
             <div key={pl.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", padding: "6px 0" }}>
-              <span>{pl.name}</span>
+              <span style={{ fontSize: "0.88rem" }}>{pl.name}</span>
               <div style={{ display: "flex", gap: "6px" }}>
                 <input
                   className="field mono"
-                  style={{ width: "110px", minHeight: "36px" }}
+                  style={{ width: "110px", minHeight: "34px" }}
                   value={priceDrafts[pl.id] ?? String(pl.pricePkr)}
                   onChange={(e) => setPriceDrafts((d) => ({ ...d, [pl.id]: e.target.value }))}
                 />
                 <button
                   type="button"
                   className="btn btn-outline"
-                  style={{ minHeight: "36px" }}
+                  style={{ minHeight: "34px" }}
                   onClick={() => updatePlanPricing(pl.id, Number(priceDrafts[pl.id] ?? pl.pricePkr), pl.durationDays)}
                 >
                   Save
@@ -363,7 +370,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           ))}
           {campaigns.map((ad) => (
-            <div key={ad.id} style={{ marginTop: "12px", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+            <div key={ad.id} style={{ marginTop: "12px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
               Campaign: {ad.title} ({ad.clicks} clicks)
             </div>
           ))}
@@ -373,7 +380,7 @@ export const AdminDashboardPage: React.FC = () => {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Audit Logs</h3>
         {auditLogs.map((log) => (
-          <div key={log.id} className="mono" style={{ fontSize: "0.8rem", padding: "6px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+          <div key={log.id} className="mono" style={{ fontSize: "0.78rem", padding: "6px 0", borderBottom: "1px solid var(--border-subtle)" }}>
             [{log.timestampIso}] {log.actorEmail} — {log.action} ({log.target})
           </div>
         ))}

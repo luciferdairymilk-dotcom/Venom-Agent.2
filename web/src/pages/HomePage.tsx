@@ -1,150 +1,176 @@
-import React from "react";
+import React, { lazy, Suspense, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Layers, ShieldCheck, Sparkles } from "lucide-react";
-import { VenomThreeHero } from "../components/VenomThreeHero";
+import { ArrowRight, Layers, ShieldCheck } from "lucide-react";
+import { SignalCard } from "../components/SignalCard";
+import { TradingTerminal } from "../components/TradingTerminal";
 import { useVenom } from "../context/VenomContext";
-import { isSupabaseConfigured } from "../lib/supabase";
+import { analyzeMarketSnapshot, buildSampleCandles } from "../lib/quantEngine";
+
+const VenomThreeHero = lazy(() => import("../components/VenomThreeHero"));
 
 export const HomePage: React.FC = () => {
-  const { profile, campaigns, recordAdClick } = useVenom();
+  const { profile, watchlist, campaigns, recordAdClick } = useVenom();
   const activeAd = campaigns.find((c) => c.isActive);
 
-  return (
-    <div className="venom-container page-section">
-      {!isSupabaseConfigured && (
-        <div className="banner">
-          <Sparkles size={18} color="#64a5ff" style={{ flexShrink: 0, marginTop: "2px" }} />
-          <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>
-            <strong style={{ color: "var(--text-primary)" }}>Preview Sandbox Active:</strong> Configure{" "}
-            <span className="mono">VITE_SUPABASE_URL</span>,{" "}
-            <span className="mono">VITE_SUPABASE_ANON_KEY</span>, and{" "}
-            <span className="mono">VITE_VENOM_API_BASE_URL</span> in Cloudflare Pages to enable live Supabase persistence and server-side Gemini reasoning.
-          </div>
-        </div>
-      )}
+  const featuredSignals = useMemo(
+    () =>
+      watchlist
+        .slice(0, 3)
+        .map((pair) => {
+          const candles = buildSampleCandles(pair, "FOREX", "15m", 64);
+          const htf = buildSampleCandles(pair, "FOREX", "1h", 48);
+          return analyzeMarketSnapshot(pair, "FOREX", "15m", candles, htf);
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    [watchlist],
+  );
 
-      {/* Hero Section */}
-      <section className="hero-grid">
-        <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+  return (
+    <div className="venom-container page-section" style={{ gap: "26px" }}>
+      {/* Compact Institutional Masthead + 3D Serpent Prism */}
+      <section className="hero-masthead">
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <span className="pill pill-blue">CANDLE MIND AI</span>
             <span className="pill pill-emerald">THINK BEYOND THE MARKET.</span>
+            <span className="pill pill-amber">DEMO MODE • SIMULATED FEED</span>
           </div>
 
           <h1 className="display-hero">
-            THE MARKET NEVER STOPS.
-            <br />
-            NEITHER DOES INTELLIGENCE.
+            Institutional Market Structure &amp; Price-Action Intelligence.
           </h1>
 
-          <p className="lead" style={{ maxWidth: "600px", margin: 0 }}>
-            Meet VENOM AGENT — an intelligent market research system designed to analyze price action,
-            evaluate market conditions and identify potential opportunities across supported trading
-            ecosystems.
+          <p className="lead" style={{ maxWidth: "660px", margin: 0 }}>
+            VENOM AGENT computes candlestick geometry, break-of-structure, ATR volatility regimes,
+            and multi-timeframe confluence across configurable Forex pairs—delivering disciplined
+            UP, DOWN, or WAIT signals with server-side Gemini evidence analysis.
           </p>
 
-          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", paddingTop: "6px" }}>
-            <Link to="/how-it-works" className="btn btn-primary">
-              EXPLORE VENOM <ArrowRight size={16} />
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", paddingTop: "4px" }}>
+            <Link to="/live" className="btn btn-primary">
+              Full Terminal Workspace <ArrowRight size={15} />
             </Link>
-            <Link to="/live" className="btn btn-outline" style={{ color: "var(--venom-emerald)" }}>
-              VIEW LIVE INTELLIGENCE
+            <Link to="/scanner" className="btn btn-outline">
+              Open Market Scanner
+            </Link>
+            <Link to="/platforms" className="btn btn-outline">
+              Platform Compatibility
             </Link>
           </div>
         </div>
 
-        <div>
-          <VenomThreeHero />
-        </div>
+        <Suspense
+          fallback={
+            <div
+              className="card"
+              style={{
+                height: "240px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "var(--text-muted)",
+              }}
+            >
+              Initializing 3D Emblem...
+            </div>
+          }
+        >
+          <VenomThreeHero height={240} />
+        </Suspense>
       </section>
 
-      {/* Product Narrative */}
-      <section style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-        <div>
-          <div className="eyebrow">ARCHITECTURE OF EDGE</div>
-          <h2 className="section-title">Three Pillars of Quantitative Discipline</h2>
+      {/* Primary First-Screen Trading Terminal Preview */}
+      <TradingTerminal compact />
+
+      {/* Featured Institutional Signal Cards */}
+      <section style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", flexWrap: "wrap" }}>
+          <div>
+            <div className="eyebrow">STRUCTURED SIGNAL CARDS • 15M SAMPLE</div>
+            <h2 className="section-title">Decision-Support Signal Anatomy</h2>
+          </div>
+          <Link to="/signals" className="btn btn-outline">
+            View Full Signal History <ArrowRight size={14} />
+          </Link>
         </div>
 
         <div className="grid-3">
-          <div className="card card-accent">
-            <span className="pill pill-amber">01 • SIGNAL DISCIPLINE</span>
-            <h3 style={{ margin: "12px 0 8px", fontFamily: "var(--font-display)" }}>
-              WAIT Is a Valid Decision
-            </h3>
-            <p style={{ color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-              No forced daily signal quotas. Whenever higher-timeframe structure conflicts with
-              candle geometry or ATR compresses, VENOM issues WAIT instead of noise.
-            </p>
-          </div>
-
-          <div className="card">
-            <span className="pill pill-blue">02 • COMPUTED EVIDENCE</span>
-            <h3 style={{ margin: "12px 0 8px", fontFamily: "var(--font-display)" }}>
-              Gemini Explains Real Metrics
-            </h3>
-            <p style={{ color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-              Body/wick ratios, engulfing/pin/inside patterns, BOS/CHOCH, and liquidity sweeps are
-              computed deterministically first. Server-side Gemini explains only verified metrics.
-            </p>
-          </div>
-
-          <div className="card">
-            <span className="pill pill-emerald">03 • OTC ISOLATION</span>
-            <h3 style={{ margin: "12px 0 8px", fontFamily: "var(--font-display)" }}>
-              Strict Feed Separation
-            </h3>
-            <p style={{ color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-              Standard Forex, synthetic indices, and broker OTC streams remain strictly isolated.
-              VENOM never substitutes ordinary Forex quotes for Quotex or Pocket OTC.
-            </p>
-          </div>
+          {featuredSignals.map((sig) => (
+            <SignalCard key={sig.id} snapshot={sig} />
+          ))}
         </div>
       </section>
 
-      {/* Ecosystem & Research Links */}
-      <section className="grid-2">
-        <div className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}>
-          <div>
-            <Layers size={22} color="#64a5ff" />
-            <h3 style={{ margin: "10px 0 6px", fontFamily: "var(--font-display)" }}>
-              Multi-Platform Adapter Registry
-            </h3>
-            <p style={{ color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-              Inspect exact integration status for Quotex, Pocket Option, Deriv, Binomo, IQ Option,
-              and Olymp Trade without unverified claims or broker credential scraping.
-            </p>
-          </div>
-          <div>
-            <Link to="/platforms" className="btn btn-outline">
-              Open Compatibility Center
-            </Link>
-          </div>
+      {/* Quantitative Discipline Architecture */}
+      <section className="grid-3">
+        <div className="card">
+          <span className="pill pill-amber">01 • SIGNAL DISCIPLINE</span>
+          <h3 style={{ margin: "10px 0 6px", fontFamily: "var(--font-display)", fontSize: "1.06rem" }}>
+            WAIT Is an Active Output
+          </h3>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: 1.55, margin: 0 }}>
+            Zero forced daily quotas. When higher-timeframe bias conflicts with candle structure or
+            momentum stalls, VENOM issues WAIT without an entry coordinate.
+          </p>
         </div>
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}>
+        <div className="card">
+          <span className="pill pill-blue">02 • VERIFIED METRICS</span>
+          <h3 style={{ margin: "10px 0 6px", fontFamily: "var(--font-display)", fontSize: "1.06rem" }}>
+            Deterministic First, AI Second
+          </h3>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: 1.55, margin: 0 }}>
+            OHLC integrity, ATR(14), RSI(14), S/R bounds, and BOS/CHOCH are computed before
+            server-side Gemini explains the evidence.
+          </p>
+        </div>
+
+        <div className="card">
+          <span className="pill pill-emerald">03 • FEED ISOLATION</span>
+          <h3 style={{ margin: "10px 0 6px", fontFamily: "var(--font-display)", fontSize: "1.06rem" }}>
+            Strict Forex vs OTC Separation
+          </h3>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.86rem", lineHeight: 1.55, margin: 0 }}>
+            Standard FX quotes are never substituted for broker-specific OTC streams. Unconnected
+            feeds remain explicitly marked DEMO MODE or NOT CONFIGURED.
+          </p>
+        </div>
+      </section>
+
+      {/* Ecosystem & Transparent Proof */}
+      <section className="grid-2">
+        <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
           <div>
-            <ShieldCheck size={22} color="#00e676" />
-            <h3 style={{ margin: "10px 0 6px", fontFamily: "var(--font-display)" }}>
-              Transparent Proof & Walk-Forward Lab
-            </h3>
-            <p style={{ color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
-              Review strictly separated Historical Backtest, Forward Paper, and Verified Live
-              tracks with sample sizes, payout expectancy, and zero-lookahead validation.
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <Layers size={18} color="#69a7ff" />
+              <strong style={{ fontFamily: "var(--font-display)" }}>Broker &amp; Platform Registry</strong>
+            </div>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", margin: "6px 0 0" }}>
+              Honest adapter verification for Quotex, Pocket Option, Deriv, Binomo, IQ Option, and Olymp Trade.
             </p>
           </div>
+          <Link to="/platforms" className="btn btn-outline">Open Registry</Link>
+        </div>
+
+        <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
           <div>
-            <Link to="/performance" className="btn btn-outline">
-              Open Performance Center
-            </Link>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <ShieldCheck size={18} color="#00e676" />
+              <strong style={{ fontFamily: "var(--font-display)" }}>Performance &amp; Walk-Forward Lab</strong>
+            </div>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", margin: "6px 0 0" }}>
+              Separated Backtest, Forward Paper, and Verified Live ledgers with zero-lookahead enforcement.
+            </p>
           </div>
+          <Link to="/performance" className="btn btn-outline">Open Proof Center</Link>
         </div>
       </section>
 
       {!profile.adFree && activeAd && (
-        <section className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+        <section className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
           <div>
-            <div className="eyebrow">SPONSORED • {activeAd.sponsorName}</div>
-            <div style={{ fontWeight: 600, marginTop: "4px" }}>{activeAd.title}</div>
+            <div className="eyebrow">MEMBERSHIP • {activeAd.sponsorName}</div>
+            <div style={{ fontWeight: 600, fontSize: "0.92rem", marginTop: "3px" }}>{activeAd.title}</div>
           </div>
           <Link
             to={activeAd.targetPath}
@@ -158,3 +184,5 @@ export const HomePage: React.FC = () => {
     </div>
   );
 };
+
+export default HomePage;

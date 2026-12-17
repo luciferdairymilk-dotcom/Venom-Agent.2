@@ -3,7 +3,7 @@ export type SubscriptionStatus = "FREE" | "PENDING_APPROVAL" | "ACTIVE" | "EXPIR
 export type InstrumentCategory = "FOREX" | "SYNTHETIC" | "OTC";
 export type TimeframeCode = "1m" | "5m" | "15m" | "1h";
 export type SignalDirection = "UP" | "DOWN" | "WAIT";
-export type SignalStrength = "WATCH / NORMAL" | "NORMAL" | "STRONG" | "EXCEPTIONAL";
+export type SignalStrength = "NORMAL" | "STRONG" | "EXCEPTIONAL";
 
 export type IntegrationStatus =
   | "OFFICIAL API VERIFIED"
@@ -102,12 +102,18 @@ export interface Candle {
 }
 
 export interface MarketAnalysisSnapshot {
+  id: string;
   instrument: string;
   category: InstrumentCategory;
   timeframe: TimeframeCode;
   direction: SignalDirection;
   strength: SignalStrength;
   structureScore: number;
+  lastClose: number;
+  prevClose: number;
+  changePercent: number;
+  entryReference: number | null;
+  analysisHorizon: string;
   trendDirection: string;
   marketStructureTags: string[];
   candlestickPatterns: string[];
@@ -115,12 +121,26 @@ export interface MarketAnalysisSnapshot {
   upperWickRatio: number;
   lowerWickRatio: number;
   atr14: number;
+  rsi14: number;
+  volatilityRegime: "LOW" | "NORMAL" | "EXPANDING";
+  momentumState: "BULLISH IMPULSE" | "BEARISH IMPULSE" | "NEUTRAL";
   supportLevel: number;
   resistanceLevel: number;
   htfConfluence: string;
   historicalMatches: number;
+  riskWarning: string;
+  dataSourceStatus: string;
+  freshnessLabel: string;
+  isDemoMode: boolean;
   modelVersion: string;
   computedAtIso: string;
+}
+
+export interface SignalHistoryRecord {
+  id: string;
+  snapshot: MarketAnalysisSnapshot;
+  loggedBeforeClose: boolean;
+  evaluationStatus: "DEMO SAMPLE" | "PENDING SETTLEMENT" | "UNVERIFIED FEED";
 }
 
 export interface PerformanceReport {

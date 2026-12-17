@@ -1,7 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-export const VenomThreeHero: React.FC = () => {
+interface Props {
+  height?: number;
+}
+
+export const VenomThreeHero: React.FC<Props> = ({ height = 240 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -12,12 +16,12 @@ export const VenomThreeHero: React.FC = () => {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const width = container.clientWidth || 380;
-    const height = container.clientHeight || 380;
+    const width = container.clientWidth || 320;
+    const h = container.clientHeight || height;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 5.2);
+    const camera = new THREE.PerspectiveCamera(42, width / h, 0.1, 100);
+    camera.position.set(0, 0.25, 4.9);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -25,71 +29,65 @@ export const VenomThreeHero: React.FC = () => {
     } catch {
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setSize(width, h);
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
     const group = new THREE.Group();
     scene.add(group);
 
-    // Metallic Octahedron Core
-    const coreGeo = new THREE.OctahedronGeometry(1.35, 1);
-    const coreWire = new THREE.WireframeGeometry(coreGeo);
+    const coreGeo = new THREE.OctahedronGeometry(1.25, 1);
     const coreLine = new THREE.LineSegments(
-      coreWire,
-      new THREE.LineBasicMaterial({ color: 0x2979ff, transparent: true, opacity: 0.55 }),
+      new THREE.WireframeGeometry(coreGeo),
+      new THREE.LineBasicMaterial({ color: 0x2979ff, transparent: true, opacity: 0.45 }),
     );
     group.add(coreLine);
 
-    // Inner Brushed Titanium Solid Core
     const innerMesh = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.88, 0),
+      new THREE.OctahedronGeometry(0.84, 0),
       new THREE.MeshStandardMaterial({
-        color: 0x121b2c,
-        metalness: 0.85,
-        roughness: 0.25,
+        color: 0x101827,
+        metalness: 0.88,
+        roughness: 0.22,
       }),
     );
     group.add(innerMesh);
 
-    // Serpent Helix Curve
     const helixPoints: THREE.Vector3[] = [];
-    for (let i = 0; i <= 90; i++) {
-      const t = (i / 90) * Math.PI * 3.2;
-      const r = 1.65 - (i / 90) * 0.35;
-      helixPoints.push(new THREE.Vector3(Math.cos(t) * r, (i / 90 - 0.5) * 2.5, Math.sin(t) * r));
+    for (let i = 0; i <= 72; i++) {
+      const t = (i / 72) * Math.PI * 3.1;
+      const r = 1.56 - (i / 72) * 0.32;
+      helixPoints.push(new THREE.Vector3(Math.cos(t) * r, (i / 72 - 0.5) * 2.3, Math.sin(t) * r));
     }
     const curve = new THREE.CatmullRomCurve3(helixPoints);
-    const tubeGeo = new THREE.TubeGeometry(curve, 96, 0.045, 10, false);
-    const tubeMat = new THREE.MeshStandardMaterial({
-      color: 0x00e676,
-      emissive: 0x004d28,
-      metalness: 0.6,
-      roughness: 0.2,
-    });
-    const serpentTube = new THREE.Mesh(tubeGeo, tubeMat);
+    const serpentTube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 72, 0.04, 8, false),
+      new THREE.MeshStandardMaterial({
+        color: 0x00e676,
+        emissive: 0x003c1f,
+        metalness: 0.6,
+        roughness: 0.2,
+      }),
+    );
     group.add(serpentTube);
 
-    // Orbital Market Ring
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.05, 0.014, 12, 96),
-      new THREE.MeshBasicMaterial({ color: 0x64a5ff, transparent: true, opacity: 0.45 }),
+      new THREE.TorusGeometry(1.9, 0.012, 10, 72),
+      new THREE.MeshBasicMaterial({ color: 0x69a7ff, transparent: true, opacity: 0.4 }),
     );
     ring.rotation.x = Math.PI / 2.4;
     group.add(ring);
 
-    // Studio Lighting
-    const keyLight = new THREE.DirectionalLight(0x64a5ff, 2.2);
+    const keyLight = new THREE.DirectionalLight(0x69a7ff, 2.2);
     keyLight.position.set(4, 5, 5);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00e676, 1.4);
+    const rimLight = new THREE.DirectionalLight(0x00e676, 1.3);
     rimLight.position.set(-4, -3, 3);
     scene.add(rimLight);
     scene.add(new THREE.AmbientLight(0x1f2b40, 1.2));
 
-    // Pointer interaction
     let isDragging = false;
     let prevX = 0;
     let prevY = 0;
@@ -101,10 +99,8 @@ export const VenomThreeHero: React.FC = () => {
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!isDragging) return;
-      const dx = e.clientX - prevX;
-      const dy = e.clientY - prevY;
-      group.rotation.y += dx * 0.008;
-      group.rotation.x = Math.max(-0.8, Math.min(0.8, group.rotation.x + dy * 0.008));
+      group.rotation.y += (e.clientX - prevX) * 0.008;
+      group.rotation.x = Math.max(-0.8, Math.min(0.8, group.rotation.x + (e.clientY - prevY) * 0.008));
       prevX = e.clientX;
       prevY = e.clientY;
     };
@@ -120,8 +116,8 @@ export const VenomThreeHero: React.FC = () => {
     let rafId = 0;
     const animate = () => {
       if (!prefersReducedMotion && !isDragging) {
-        group.rotation.y += 0.0042;
-        ring.rotation.z += 0.002;
+        group.rotation.y += 0.0036;
+        ring.rotation.z += 0.0018;
       }
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -130,11 +126,11 @@ export const VenomThreeHero: React.FC = () => {
 
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      const w = container.clientWidth || 380;
-      const h = container.clientHeight || 380;
-      camera.aspect = w / h;
+      const w = container.clientWidth || 320;
+      const nextH = container.clientHeight || height;
+      camera.aspect = w / nextH;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, nextH);
     });
     ro.observe(container);
 
@@ -146,7 +142,7 @@ export const VenomThreeHero: React.FC = () => {
       window.removeEventListener("pointerup", onPointerUp);
       renderer.dispose();
     };
-  }, []);
+  }, [height]);
 
   return (
     <div
@@ -154,14 +150,16 @@ export const VenomThreeHero: React.FC = () => {
       aria-label="Interactive 3D VENOM AGENT identity emblem"
       style={{
         width: "100%",
-        height: "360px",
-        borderRadius: "18px",
+        height: `${height}px`,
+        borderRadius: "12px",
         border: "1px solid var(--border-subtle)",
         background:
-          "radial-gradient(circle at 50% 45%, rgba(41, 121, 255, 0.16), rgba(14, 19, 29, 0.92) 70%)",
+          "radial-gradient(circle at 50% 45%, rgba(41, 121, 255, 0.14), rgba(9, 13, 20, 0.96) 72%)",
         cursor: "grab",
         touchAction: "none",
       }}
     />
   );
 };
+
+export default VenomThreeHero;

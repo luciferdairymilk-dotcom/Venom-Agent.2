@@ -6,12 +6,14 @@ interface Props {
   candles: Candle[];
   supportLevel?: number;
   resistanceLevel?: number;
+  height?: number;
 }
 
 export const TradingViewCandles: React.FC<Props> = ({
   candles,
   supportLevel,
   resistanceLevel,
+  height = 350,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -21,17 +23,21 @@ export const TradingViewCandles: React.FC<Props> = ({
 
     const chart = createChart(el, {
       layout: {
-        background: { type: ColorType.Solid, color: "#090D15" },
-        textColor: "#9AA7BD",
+        background: { type: ColorType.Solid, color: "#06090F" },
+        textColor: "#92A0B8",
       },
       grid: {
-        vertLines: { color: "#151E2E" },
-        horzLines: { color: "#151E2E" },
+        vertLines: { color: "#111927" },
+        horzLines: { color: "#111927" },
+      },
+      crosshair: {
+        vertLine: { color: "#2979FF", width: 1, style: 2 },
+        horzLine: { color: "#2979FF", width: 1, style: 2 },
       },
       width: el.clientWidth || 640,
-      height: 340,
-      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#1E283D" },
-      rightPriceScale: { borderColor: "#1E283D" },
+      height,
+      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#1A2334" },
+      rightPriceScale: { borderColor: "#1A2334" },
     });
 
     const series = chart.addCandlestickSeries({
@@ -56,11 +62,11 @@ export const TradingViewCandles: React.FC<Props> = ({
     if (resistanceLevel && resistanceLevel > 0) {
       series.createPriceLine({
         price: resistanceLevel,
-        color: "#FFB300",
+        color: "#F59E0B",
         lineWidth: 1,
         lineStyle: 2,
         axisLabelVisible: true,
-        title: "Resistance",
+        title: "RES",
       });
     }
     if (supportLevel && supportLevel > 0) {
@@ -70,7 +76,7 @@ export const TradingViewCandles: React.FC<Props> = ({
         lineWidth: 1,
         lineStyle: 2,
         axisLabelVisible: true,
-        title: "Support",
+        title: "SUP",
       });
     }
 
@@ -85,15 +91,15 @@ export const TradingViewCandles: React.FC<Props> = ({
       ro.disconnect();
       chart.remove();
     };
-  }, [candles, supportLevel, resistanceLevel]);
+  }, [candles, supportLevel, resistanceLevel, height]);
 
   return (
     <div
       ref={containerRef}
       style={{
         width: "100%",
-        minHeight: "340px",
-        borderRadius: "12px",
+        minHeight: `${height}px`,
+        borderRadius: "8px",
         overflow: "hidden",
         border: "1px solid var(--border-subtle)",
       }}

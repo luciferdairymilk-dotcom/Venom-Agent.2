@@ -4,6 +4,7 @@ import type {
   InstrumentCategory,
   MarketAnalysisSnapshot,
   SignalDirection,
+  SignalHistoryRecord,
   SignalStrength,
   TimeframeCode,
 } from "../types/venom";
@@ -15,6 +16,11 @@ export const FOREX_WATCHLIST: string[] = [
   "USD/CHF", "NZD/USD", "EUR/GBP", "EUR/JPY", "GBP/JPY",
   "AUD/JPY", "EUR/AUD", "GBP/AUD", "USD/SGD", "EUR/CHF",
   "CAD/JPY", "CHF/JPY", "NZD/JPY", "GBP/CAD", "EUR/CAD",
+];
+
+export const DEFAULT_ACTIVE_FOREX: string[] = [
+  "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD",
+  "EUR/JPY", "GBP/JPY", "USD/CAD", "EUR/GBP",
 ];
 
 export const SYNTHETIC_WATCHLIST: string[] = [
@@ -36,18 +42,25 @@ export function instrumentsForCategory(category: InstrumentCategory): string[] {
   return OTC_WATCHLIST;
 }
 
-function tfMinutes(tf: TimeframeCode): number {
+export function tfMinutes(tf: TimeframeCode): number {
   if (tf === "1m") return 1;
   if (tf === "5m") return 5;
   if (tf === "15m") return 15;
   return 60;
 }
 
+export function formatInstrumentPrice(instrument: string, price: number): string {
+  if (instrument.includes("JPY")) return price.toFixed(3);
+  if (instrument.includes("VOL-75") || instrument.includes("SYNTH")) return price.toFixed(2);
+  return price.toFixed(5);
+}
+
 export function buildSampleCandles(
   instrument: string,
   category: InstrumentCategory,
   timeframe: TimeframeCode,
-  count = 64,
+  count = 72,
+  phaseOffset = 0,
 ): Candle[] {
   if (category === "OTC") return [];
 
@@ -61,7 +74,15 @@ export function buildSampleCandles(
           ? 1.274
           : instrument.startsWith("AUD")
             ? 0.658
-            : 1.0845;
+            : instrument.startsWith("NZD")
+              ? 0.608
+              : instrument.startsWith("USD/CAD")
+                ? 1.388
+                : instrument.startsWith("USD/CHF")
+                  ? 0.884
+                  : instrument.startsWith("USD/SGD")
+                    ? 1.341
+                    : 1.0845;
 
   const step = base * 0.00085;
   const tfSec = tfMinutes(timeframe) * 60;
@@ -69,14 +90,14 @@ export function buildSampleCandles(
   const alignedEnd = nowSec - (nowSec % tfSec);
 
   let seed = 0;
-  for (let i = 0; i < instrument.length; i++) seed += instrument.charCodeAt(i);
-  seed += tfMinutes(timeframe) * 17;
+  for (let i = 0; i < instrument.length; i++) seed += instrument.charCodeAt(i) * (i + 1);
+  seed += tfMinutes(timeframe) * 17 + phaseOffset * 31;
 
   const candles: Candle[] = [];
   let price = base;
   for (let i = 0; i < count; i++) {
     const phase = (i + (seed % 97)) * 0.37;
-    const wave = Math.sin(phase) * 0.9 + Math.cos(phase * 0.43) * 0.65;
+    const wave = Math.sin(phase) * 0.92 + Math.cos(phase * 0.43) * 0.68;
     const open = price;
     const close = open + wave * step;
     const wickUp = Math.abs(Math.sin(phase * 1.7)) * step * 0.72;
@@ -95,7 +116,7 @@ export function buildSampleCandles(
 }
 
 export function validateCandles(candles: Candle[], timeframe: TimeframeCode): string {
-  if (candles.length === 0) return "PROVIDER_OUTAGE";
+  if (candles.length === 0) return "DATA_SOURCE_NOT_CONFIGURED";
   const stepSec = tfMinutes(timeframe) * 60;
   const seen = new Set<number>();
   for (let i = 0; i < candles.length; i++) {
@@ -128,12 +149,28 @@ function computeAtr14(candles: Candle[]): number {
   return sum / 14;
 }
 
+function computeRsi14(candles: Candle[]): number {
+  if (candles.length < 15) return 50;
+  const slice = candles.slice(-15);
+  let gains = 0;
+  let losses = 0;
+  for (let i = 1; i < slice.length; i++) {
+    const diff = slice[i].close - slice[i - 1].close;
+    if (diff >= 0) gains += diff;
+    else losses += Math.abs(diff);
+  }
+  if (losses === 0) return 75;
+  const rs = gains / 14 / (losses / 14);
+  return Number((100 - 100 / (1 + rs)).toFixed(1));
+}
+
 export function analyzeMarketSnapshot(
   instrument: string,
   category: InstrumentCategory,
   timeframe: TimeframeCode,
   candles: Candle[],
   htfCandles: Candle[] = [],
+  timestampOverrideIso?: string,
 ): MarketAnalysisSnapshot | null {
   if (candles.length < 16) return null;
 
@@ -147,6 +184,14 @@ export function analyzeMarketSnapshot(
   const upperWickRatio = Math.min(1, Math.max(0, upperWick / range));
   const lowerWickRatio = Math.min(1, Math.max(0, lowerWick / range));
   const atr14 = computeAtr14(candles);
+  const rsi14 = computeRsi14(candles);
+
+  const prevAtr = candles.length >= 30 ? computeAtr14(candles.slice(0, -10)) : atr14;
+  const volatilityRegime: "LOW" | "NORMAL" | "EXPANDING" =
+    atr14 > prevAtr * 1.15 ? "EXPANDING" : atr14 < prevAtr * 0.85 ? "LOW" : "NORMAL";
+
+  const momentumState: "BULLISH IMPULSE" | "BEARISH IMPULSE" | "NEUTRAL" =
+    rsi14 >= 58 ? "BULLISH IMPULSE" : rsi14 <= 42 ? "BEARISH IMPULSE" : "NEUTRAL";
 
   const patterns: string[] = [];
   const lastBull = last.close > last.open;
@@ -191,11 +236,11 @@ export function analyzeMarketSnapshot(
   let trendDirection = "RANGING";
 
   if (shHigh > fhHigh && shLow > fhLow) {
-    trendDirection = "BULLISH_HH_HL";
+    trendDirection = "BULLISH HH/HL";
     structureTags.push("HH / HL Uptrend");
     biasPoints += 2;
   } else if (shHigh < fhHigh && shLow < fhLow) {
-    trendDirection = "BEARISH_LH_LL";
+    trendDirection = "BEARISH LH/LL";
     structureTags.push("LH / LL Downtrend");
     biasPoints -= 2;
   } else {
@@ -203,10 +248,10 @@ export function analyzeMarketSnapshot(
   }
 
   if (last.close > resistance) {
-    structureTags.push(trendDirection === "BEARISH_LH_LL" ? "Bullish CHOCH" : "Bullish BOS");
+    structureTags.push(trendDirection === "BEARISH LH/LL" ? "Bullish CHOCH" : "Bullish BOS");
     biasPoints += 2;
   } else if (last.close < support) {
-    structureTags.push(trendDirection === "BULLISH_HH_HL" ? "Bearish CHOCH" : "Bearish BOS");
+    structureTags.push(trendDirection === "BULLISH HH/HL" ? "Bearish CHOCH" : "Bearish BOS");
     biasPoints -= 2;
   }
 
@@ -221,8 +266,10 @@ export function analyzeMarketSnapshot(
 
   if (patterns.some((p) => p.includes("Bullish") || p.includes("Hammer"))) biasPoints += 2;
   if (patterns.some((p) => p.includes("Bearish") || p.includes("Shooting"))) biasPoints -= 2;
+  if (momentumState === "BULLISH IMPULSE") biasPoints += 1;
+  if (momentumState === "BEARISH IMPULSE") biasPoints -= 1;
 
-  let htfConfluence = "HTF Aligned (Same Window)";
+  let htfConfluence = "HTF Neutral";
   if (htfCandles.length >= 16) {
     const htfMid = htfCandles[Math.floor(htfCandles.length / 2)].close;
     const htfLast = htfCandles[htfCandles.length - 1].close;
@@ -232,8 +279,6 @@ export function analyzeMarketSnapshot(
     } else if (htfLast < htfMid * 0.9995) {
       htfConfluence = "HTF Bearish";
       if (biasPoints < 0) biasPoints -= 1;
-    } else {
-      htfConfluence = "HTF Neutral";
     }
   }
 
@@ -242,13 +287,7 @@ export function analyzeMarketSnapshot(
     biasPoints >= 3 ? "UP" : biasPoints <= -3 ? "DOWN" : "WAIT";
 
   const strength: SignalStrength =
-    direction === "WAIT"
-      ? "WATCH / NORMAL"
-      : absScore >= 6
-        ? "EXCEPTIONAL"
-        : absScore >= 4
-          ? "STRONG"
-          : "NORMAL";
+    absScore >= 6 ? "EXCEPTIONAL" : absScore >= 4 ? "STRONG" : "NORMAL";
 
   const historicalMatches = candles.slice(0, -1).filter((c) => {
     const r = Math.max(c.high - c.low, 1e-8);
@@ -256,13 +295,38 @@ export function analyzeMarketSnapshot(
     return c.close > c.open === lastBull && Math.abs(b - bodyRatio) < 0.2;
   }).length;
 
+  const changePercent = Number((((last.close - prev.close) / Math.max(prev.close, 1e-8)) * 100).toFixed(3));
+  const horizonLabel =
+    direction === "WAIT"
+      ? "Standby — Wait for Structural Alignment"
+      : timeframe === "1m"
+        ? "1m–3m Horizon (Sample Research)"
+        : timeframe === "5m"
+          ? "5m–15m Horizon (Sample Research)"
+          : timeframe === "15m"
+            ? "15m–45m Horizon (Sample Research)"
+            : "1h–4h Horizon (Sample Research)";
+
+  const riskWarning =
+    direction === "WAIT"
+      ? "Structural confluence is below execution threshold; capital preservation discipline recommends no entry."
+      : volatilityRegime === "EXPANDING"
+        ? "ATR expansion detected: elevated wick slippage risk around nearby S/R levels."
+        : "Research signal only. Confluence score is not a guaranteed win rate or financial advice.";
+
   return {
+    id: `sig_${instrument.replace(/[^A-Z0-9]/gi, "")}_${timeframe}_${last.time}`,
     instrument,
     category,
     timeframe,
     direction,
     strength,
-    structureScore: Math.min(96, absScore * 14),
+    structureScore: Math.min(96, absScore * 13 + 8),
+    lastClose: last.close,
+    prevClose: prev.close,
+    changePercent,
+    entryReference: direction === "WAIT" ? null : last.close,
+    analysisHorizon: horizonLabel,
     trendDirection,
     marketStructureTags: structureTags,
     candlestickPatterns: patterns,
@@ -270,13 +334,46 @@ export function analyzeMarketSnapshot(
     upperWickRatio: Number(upperWickRatio.toFixed(2)),
     lowerWickRatio: Number(lowerWickRatio.toFixed(2)),
     atr14,
+    rsi14,
+    volatilityRegime,
+    momentumState,
     supportLevel: support,
     resistanceLevel: resistance,
     htfConfluence,
     historicalMatches,
+    riskWarning,
+    dataSourceStatus: "DEMO MODE • Simulated Sample Data",
+    freshnessLabel: "SIMULATED SAMPLE • NON-LIVE",
+    isDemoMode: true,
     modelVersion: MODEL_VERSION,
-    computedAtIso: new Date().toISOString(),
+    computedAtIso: timestampOverrideIso || new Date().toISOString(),
   };
+}
+
+export function buildDemoSignalHistory(
+  pairs: string[] = DEFAULT_ACTIVE_FOREX,
+  timeframe: TimeframeCode = "15m",
+): SignalHistoryRecord[] {
+  const stepMs = tfMinutes(timeframe) * 60 * 1000;
+  const nowMs = Date.now();
+  const records: SignalHistoryRecord[] = [];
+
+  pairs.slice(0, 8).forEach((pair, idx) => {
+    const candles = buildSampleCandles(pair, "FOREX", timeframe, 64, idx);
+    const htf = buildSampleCandles(pair, "FOREX", "1h", 48, idx);
+    const ts = new Date(nowMs - idx * stepMs).toISOString();
+    const snap = analyzeMarketSnapshot(pair, "FOREX", timeframe, candles, htf, ts);
+    if (snap) {
+      records.push({
+        id: `${snap.id}_hist_${idx}`,
+        snapshot: snap,
+        loggedBeforeClose: true,
+        evaluationStatus: "DEMO SAMPLE",
+      });
+    }
+  });
+
+  return records;
 }
 
 export function runWalkForwardBacktest(

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { DEFAULT_ACTIVE_FOREX } from "../lib/quantEngine";
 import { isSupabaseConfigured, sha256Hex, supabase } from "../lib/supabase";
 import type {
   ActivationKeyRecord,
@@ -17,7 +18,7 @@ const INITIAL_PLANS: SubscriptionPlan[] = [
     id: "plan_free",
     code: "free_explorer",
     name: "Free Explorer",
-    description: "Market structure preview, platform registry, and delayed WATCH research feed.",
+    description: "Market structure terminal preview, platform registry, and delayed WATCH research feed.",
     pricePkr: 0,
     priceUsd: 0,
     durationDays: 0,
@@ -30,7 +31,7 @@ const INITIAL_PLANS: SubscriptionPlan[] = [
     id: "plan_7d",
     code: "pass_7_day",
     name: "7-Day Tactical Pass",
-    description: "Full 20-pair Forex scanner, MTF confluence, and Telegram signal routing.",
+    description: "Full 20-pair Forex scanner, multi-timeframe confluence, and Telegram signal routing.",
     pricePkr: 2500,
     priceUsd: 9,
     durationDays: 7,
@@ -43,7 +44,7 @@ const INITIAL_PLANS: SubscriptionPlan[] = [
     id: "plan_pro",
     code: "pro_30_day",
     name: "Pro Intelligence (30D)",
-    description: "Full Gemini evidence explanations, Backtesting Lab, ad-free desk, and Telegram alerts.",
+    description: "Full server-side Gemini evidence panel, Walk-Forward Backtesting Lab, ad-free desk, and Telegram alerts.",
     pricePkr: 7500,
     priceUsd: 27,
     durationDays: 30,
@@ -56,7 +57,7 @@ const INITIAL_PLANS: SubscriptionPlan[] = [
     id: "plan_elite",
     code: "elite_30_day",
     name: "Elite Quant (30D)",
-    description: "Priority multi-timeframe scanning, historical pattern memory, and dedicated support.",
+    description: "Priority multi-timeframe scanning, extended pattern memory, and priority support.",
     pricePkr: 14500,
     priceUsd: 52,
     durationDays: 30,
@@ -69,7 +70,7 @@ const INITIAL_PLANS: SubscriptionPlan[] = [
     id: "plan_annual",
     code: "annual_research",
     name: "Annual Research Desk",
-    description: "365-day institutional research desk access with zero ads and priority updates.",
+    description: "365-day institutional research desk access with zero ads and priority releases.",
     pricePkr: 120000,
     priceUsd: 430,
     durationDays: 365,
@@ -87,12 +88,12 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     officialWebsite: "https://qxbroker.com",
     integrationType: "Research Companion / Signal Delivery",
     authorizedDataAvailable: false,
-    marketCoverage: "Forex, Crypto, Commodities, Broker OTC (Unconfigured)",
+    marketCoverage: "Forex, Crypto, Commodities, Broker OTC (Not Configured)",
     supportedTimeframes: ["1m", "5m", "15m", "1h"],
-    connectionStatus: "Adapter Ready — No Official Public API",
+    connectionStatus: "Signals Only — No Official Public API",
     verificationStatus: "SIGNALS ONLY",
-    availableFeatures: ["Structured UP/DOWN/WAIT Signals", "MTF Confluence", "OTC Isolation Warning"],
-    complianceNote: "No unauthorized scraping or credential harvesting. Automated execution disabled.",
+    availableFeatures: ["Structured UP/DOWN/WAIT Signals", "MTF Confluence", "Strict OTC Isolation Warning"],
+    complianceNote: "Zero credential harvesting or unauthorized browser automation. Manual execution only.",
   },
   {
     id: "pocket_option",
@@ -100,12 +101,12 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     officialWebsite: "https://pocketoption.com",
     integrationType: "Research Companion / Signal Delivery",
     authorizedDataAvailable: false,
-    marketCoverage: "Forex, Indices, OTC (Unconfigured)",
+    marketCoverage: "Forex, Indices, Broker OTC (Not Configured)",
     supportedTimeframes: ["1m", "5m", "15m", "1h"],
     connectionStatus: "Signals Delivery Only",
     verificationStatus: "SIGNALS ONLY",
     availableFeatures: ["Candle Structure Alerts", "ATR Regime Context", "Telegram Signal Routing"],
-    complianceNote: "Respects platform rules. Never substitutes standard FX prices for Pocket OTC.",
+    complianceNote: "Respects platform policies. Never substitutes standard FX prices for Pocket OTC.",
   },
   {
     id: "deriv",
@@ -115,10 +116,10 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     authorizedDataAvailable: true,
     marketCoverage: "Forex, Synthetic Indices, Commodities",
     supportedTimeframes: ["1m", "5m", "15m", "1h"],
-    connectionStatus: "Adapter Interface Implemented (API Token Pending)",
+    connectionStatus: "Authorized Data Interface Ready (Server Token Pending)",
     verificationStatus: "AUTHORIZED DATA AVAILABLE",
-    availableFeatures: ["Authorized Synthetic Feed Adapter", "OHLC Validation", "Structure Scanner"],
-    complianceNote: "Supports authorized Deriv API tokens configured server-side.",
+    availableFeatures: ["Authorized Synthetic Feed Adapter", "OHLC Integrity Checks", "Structure Scanner"],
+    complianceNote: "Supports authorized Deriv API tokens provisioned strictly via server-side environment secrets.",
   },
   {
     id: "binomo",
@@ -130,8 +131,8 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     supportedTimeframes: ["1m", "5m", "15m"],
     connectionStatus: "Research Mode Only",
     verificationStatus: "RESEARCH ONLY",
-    availableFeatures: ["Price-Action Education", "Manual Chart Structure Overlay"],
-    complianceNote: "No official retail trading API. Strictly research and manual decision support.",
+    availableFeatures: ["Price-Action Structure Context", "Volatility Regime Overlay"],
+    complianceNote: "No official retail trading API. Strictly market-structure research and manual decision support.",
   },
   {
     id: "iq_option",
@@ -143,8 +144,8 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     supportedTimeframes: ["1m", "5m", "15m", "1h"],
     connectionStatus: "Not Configured",
     verificationStatus: "NOT CONFIGURED",
-    availableFeatures: ["Research Signals", "Historical Backtesting"],
-    complianceNote: "Requires authorized data provider configuration before live feed activation.",
+    availableFeatures: ["Research Signals", "Walk-Forward Backtesting"],
+    complianceNote: "Requires authorized market-data provider configuration before live feed activation.",
   },
   {
     id: "olymp_trade",
@@ -157,20 +158,7 @@ const INITIAL_PLATFORMS: TradingPlatform[] = [
     connectionStatus: "Research Mode Only",
     verificationStatus: "RESEARCH ONLY",
     availableFeatures: ["Trend & ATR Regime Analysis", "WAIT Discipline Alerts"],
-    complianceNote: "Zero cookie theft or unofficial automation.",
-  },
-  {
-    id: "future_adapter",
-    name: "Extensible Adapter Slot",
-    officialWebsite: "https://candlemind.ai",
-    integrationType: "Pluggable Provider Adapter v2",
-    authorizedDataAvailable: false,
-    marketCoverage: "Equities, Futures, Crypto, Regulated FX Brokers",
-    supportedTimeframes: ["1m", "5m", "15m", "1h"],
-    connectionStatus: "Unavailable — Extensible Interface Ready",
-    verificationStatus: "UNAVAILABLE",
-    availableFeatures: ["Provider-Independent OHLC Normalization", "Zero-Rewrite Core Engine"],
-    complianceNote: "New brokers connect without rewriting the core intelligence engine.",
+    complianceNote: "Zero session-cookie theft or unofficial execution scripts.",
   },
 ];
 
@@ -185,7 +173,7 @@ const INITIAL_REPORTS: PerformanceReport[] = [
     payoutAdjustedExpectancy: 0.071,
     maxDrawdownPercent: 4.6,
     maxLosingStreak: 3,
-    dataSource: "Deterministic Historical Sample Series (Non-Live)",
+    dataSource: "Deterministic Simulated Historical Sample (Non-Live)",
     methodology: "Strict causal index <= i walk-forward simulation; WAIT signals excluded from win/loss denominator.",
     modelVersion: "VNM-QUANT-2.4.0",
     outcomeRules: "Binary close[i+1] > close[i] for UP; payout factor 0.82 vs 1.00 risk unit.",
@@ -193,7 +181,7 @@ const INITIAL_REPORTS: PerformanceReport[] = [
   {
     id: "rep_paper",
     track: "Forward Paper Trading",
-    reportingPeriod: "Current Cycle (Pending Connected Live Provider)",
+    reportingPeriod: "Current Cycle (Pending Authorized Market Data Feed)",
     sampleSize: 0,
     totalSignals: 0,
     winRatePercent: null,
@@ -201,14 +189,14 @@ const INITIAL_REPORTS: PerformanceReport[] = [
     maxDrawdownPercent: null,
     maxLosingStreak: null,
     dataSource: "Live Forward Paper Feed (Not Connected)",
-    methodology: "Pre-outcome timestamped predictions stored prior to candle close.",
+    methodology: "Pre-outcome timestamped predictions logged in Supabase prior to candle close.",
     modelVersion: "VNM-QUANT-2.4.0",
-    outcomeRules: "Evaluated automatically upon target candle close.",
+    outcomeRules: "Evaluated automatically upon target candle settlement.",
   },
   {
     id: "rep_live",
     track: "Independently Verified Live",
-    reportingPeriod: "Independently Verified Live Ledger",
+    reportingPeriod: "Independently Verified Live Execution Ledger",
     sampleSize: 0,
     totalSignals: 0,
     winRatePercent: null,
@@ -218,7 +206,7 @@ const INITIAL_REPORTS: PerformanceReport[] = [
     dataSource: "Authorized Broker Ledger (Not Configured)",
     methodology: "Third-party cryptographically signed execution audit.",
     modelVersion: "VNM-QUANT-2.4.0",
-    outcomeRules: "Zero fabricated metrics. Populates only after verified live trades.",
+    outcomeRules: "Zero fabricated metrics. Populates only after verified live trades settle.",
   },
 ];
 
@@ -226,6 +214,9 @@ interface VenomContextValue {
   profile: UserProfile;
   isAuthenticated: boolean;
   accessToken: string | null;
+  watchlist: string[];
+  toggleWatchlistPair: (pair: string) => void;
+  resetWatchlist: () => void;
   plans: SubscriptionPlan[];
   platforms: TradingPlatform[];
   reports: PerformanceReport[];
@@ -258,10 +249,11 @@ const VenomContext = createContext<VenomContextValue | null>(null);
 export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [watchlist, setWatchlist] = useState<string[]>(DEFAULT_ACTIVE_FOREX);
   const [profile, setProfile] = useState<UserProfile>({
-    id: "guest_sandbox",
+    id: "guest_session",
     email: "researcher@candlemind.ai",
-    fullName: "Explorer Guest",
+    fullName: "Research Guest",
     role: "CUSTOMER",
     activePlanCode: "free_explorer",
     subscriptionStatus: "FREE",
@@ -284,10 +276,10 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([
     {
       id: "ad_pro",
-      title: "Upgrade to Pro Intelligence — Ad-Free Workspace & Telegram Signal Routing",
+      title: "Pro Intelligence — Ad-Free Workspace, Server-Side Gemini & Telegram Signal Routing",
       sponsorName: "CANDLE MIND AI",
       placement: "HOME_FOOTER",
-      ctaLabel: "View Pricing",
+      ctaLabel: "View Membership Plans",
       targetPath: "/pricing",
       startsAt: "2026-12-01",
       endsAt: "2027-03-01",
@@ -331,6 +323,18 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
+  const toggleWatchlistPair = (pair: string) => {
+    setWatchlist((prev) => {
+      if (prev.includes(pair)) {
+        if (prev.length <= 2) return prev;
+        return prev.filter((p) => p !== pair);
+      }
+      return [...prev, pair];
+    });
+  };
+
+  const resetWatchlist = () => setWatchlist(DEFAULT_ACTIVE_FOREX);
+
   const signIn = async (email: string, password: string) => {
     if (supabase) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -352,7 +356,7 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         expiresAtIso: null,
         adFree: isOwner,
       });
-      setNotice("Signed in via Supabase Auth.");
+      setNotice("Authenticated via Supabase.");
       return true;
     }
 
@@ -369,7 +373,7 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       expiresAtIso: null,
       adFree: isOwner,
     });
-    setNotice("Signed in (Preview Sandbox — add VITE_SUPABASE_URL & ANON_KEY for live auth).");
+    setNotice("Local workspace session active — connect Supabase project keys for cloud persistence.");
     return true;
   };
 
@@ -412,7 +416,7 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       expiresAtIso: null,
       adFree: false,
     });
-    setNotice("Registered in Preview Sandbox.");
+    setNotice("Local workspace profile created — connect Supabase project keys to persist across devices.");
     return true;
   };
 
@@ -421,9 +425,9 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsAuthenticated(false);
     setAccessToken(null);
     setProfile({
-      id: "guest_sandbox",
+      id: "guest_session",
       email: "researcher@candlemind.ai",
-      fullName: "Explorer Guest",
+      fullName: "Research Guest",
       role: "CUSTOMER",
       activePlanCode: "free_explorer",
       subscriptionStatus: "FREE",
@@ -681,6 +685,9 @@ export const VenomProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         profile,
         isAuthenticated,
         accessToken,
+        watchlist,
+        toggleWatchlistPair,
+        resetWatchlist,
         plans,
         platforms: INITIAL_PLATFORMS,
         reports: INITIAL_REPORTS,
